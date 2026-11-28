@@ -186,10 +186,11 @@ class Snake {
       };
     }
 
-    // Rumbo pedido por el jugador (mouse o teclado). El giro ocurre en los próximos pasos.
+    // Rumbo pedido por el jugador o el bot, redondeado a uno de los ocho (Snake.HEADINGS). El giro
+    // ocurre en los próximos pasos: a mitad de una curva la serpiente puede ir en otro ángulo.
     steerTo(angle) {
       if (typeof angle !== 'number' || !Number.isFinite(angle)) return false;
-      this.targetHeading = Snake.normalizeAngle(angle);
+      this.targetHeading = Snake.snapHeading(angle);
       return true;
     }
 
@@ -356,11 +357,20 @@ class Snake {
       return a;
     }
 
+    // El más cercano de los Snake.HEADINGS rumbos, en (-π, π]
+    static snapHeading(a) {
+      const unit = Math.PI * 2 / Snake.HEADINGS;
+      return Snake.normalizeAngle(Math.round(a / unit) * unit);
+    }
+
     static round1(v) {
       return Math.round(v * 10) / 10;
     }
 }
 
+// Rumbos que se pueden pedir: ocho, como las flechas del teclado, para todos (teclado, joystick
+// táctil, mando y bots). Con cualquier ángulo, apuntar con el stick era más fácil que con las flechas.
+Snake.HEADINGS = 8;
 // Giro máximo por paso si la sala no dice otro (40°, como la tabla de dificultad)
 Snake.DEFAULT_TURN_RATE = 40 * Math.PI / 180;
 // Tolerancia de la pausa entre tiros al jitter de red (ms)

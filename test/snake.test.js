@@ -123,6 +123,20 @@ test('en los ejes el vector queda exacto', () => {
   }
 });
 
+test('todo rumbo pedido se redondea al más cercano de los ocho', () => {
+  const s = turning(40);
+  for (const [asked, kept] of [[30, 45], [20, 0], [-100, -90], [170, 180], [-170, 180], [-155, -135], [67.6, 90]]) {
+    s.steerTo(asked * DEG);
+    near(s.targetHeading, kept * DEG);
+  }
+  // Del eje a la diagonal: 40° en un paso y los 5 que faltan en el siguiente
+  s.steerTo(50 * DEG);
+  s.moveLogic();
+  near(s.heading, 40 * DEG);
+  s.moveLogic();
+  near(s.heading, 45 * DEG);
+});
+
 test('las flechas (newMove de clientes viejos) piden ese rumbo, sin rechazar la vuelta', () => {
   const s = turning(40);
   assert.equal(s.changeDirection({ x: -1, y: 0 }), true);

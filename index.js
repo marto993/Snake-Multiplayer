@@ -1574,7 +1574,8 @@ io.on('connection', (socket) => {
   });
 
   // Giro libre: el cliente pide un rumbo en radianes (flechas, joystick táctil o mando).
-  // La serpiente gira hacia él en los próximos pasos, como mucho turnDegrees por paso.
+  // steerTo lo redondea al más cercano de los ocho rumbos, venga de donde venga, y la serpiente
+  // gira hacia él en los próximos pasos, como mucho turnDegrees por paso.
   socket.on('steer', (data) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
