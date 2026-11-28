@@ -7,7 +7,9 @@
  *                                             out.fire: si el botón de disparo está apretado
  *   PadInput.readAll(gamepads, out) -> out    lo mismo con todos los conectados: el rumbo del primero que
  *                                             lo da, el disparo de cualquiera; out.pad: el que dio entrada
- *   PadInput.snapAngle(angle, steps) -> angle redondea a `steps` rumbos (0: sin redondeo)
+ *   PadInput.snapAngle(angle, steps, prev) -> angle
+ *                                             redondea a `steps` rumbos (0: sin redondeo); con el rumbo
+ *                                             anterior, lo mantiene hasta pasar el borde por unos grados
  *   PadInput.DEADZONE                         inclinación del stick por debajo de la cual no cuenta
  *
  * Con el mapeo estándar (Xbox, PlayStation y la mayoría de los genéricos): stick izquierdo
@@ -66,9 +68,18 @@
     return out;
   }
 
-  function snapAngle(angle, steps) {
+  // Con el rumbo anterior (prev), cambia recién cuando el stick pasa el borde entre dos rumbos por
+  // SNAP_HOLD: un pulso que tiembla justo en el borde no hace zigzaguear a la serpiente
+  const SNAP_HOLD = 5 * Math.PI / 180;
+  function snapAngle(angle, steps, prev) {
     if (!steps) return angle;
     const unit = 2 * Math.PI / steps;
+    if (typeof prev === 'number') {
+      let gap = (angle - prev) % (2 * Math.PI);
+      if (gap > Math.PI) gap -= 2 * Math.PI;
+      else if (gap < -Math.PI) gap += 2 * Math.PI;
+      if (Math.abs(gap) <= unit / 2 + SNAP_HOLD) return prev;
+    }
     return Math.round(angle / unit) * unit;
   }
 

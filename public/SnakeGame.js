@@ -735,7 +735,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // ===========================================================================
   // Giro libre: el servidor gira la serpiente hacia el rumbo pedido, como mucho
-  // turnDegrees por paso. Teclado: 8 rumbos. Joystick táctil y mando: cualquier rumbo.
+  // turnDegrees por paso. Ocho rumbos para todos: teclado, joystick táctil y mando (el
+  // servidor redondea cualquier otro ángulo al más cercano, Snake.HEADINGS).
   // El mouse no apunta (apuntar señalando al rival era mucho más fácil que con el
   // teclado); el clic sobre la arena dispara.
   // ===========================================================================
@@ -848,15 +849,15 @@ document.addEventListener('DOMContentLoaded', function () {
   // Mando (Gamepad API, js/input/pad.js): stick o cruceta para el rumbo, A o gatillo derecho para
   // disparar. Se lee en cada cuadro; el navegador lo muestra recién cuando se aprieta un botón.
   // ---------------------------------------------------------------------------
-  // Stick del mando y joystick táctil: 0 da cualquier ángulo; 8 los redondea a ocho rumbos, como el teclado
-  const STICK_SNAP = 0;
   const padState = { angle: null, fire: false, pad: null };
   let padActive = false;           // el último control usado fue el mando (para vibrar al recibir un impacto)
   let padLastShot = -Infinity;
   let padRumble = null;            // el mando que dio la última entrada (el que vibra)
 
-  function snapStick(angle) {
-    return PadInput ? PadInput.snapAngle(angle, STICK_SNAP) : angle;
+  // Stick del mando y joystick táctil: ocho rumbos, como el teclado. Con el rumbo anterior (prev),
+  // un pulso que tiembla en el borde entre dos no los alterna.
+  function snapStick(angle, prev) {
+    return PadInput ? PadInput.snapAngle(angle, Snake.HEADINGS, prev) : Snake.snapHeading(angle);
   }
 
   // Con el stick en reposo no manda nada: la serpiente sigue con el último rumbo y las flechas mandan.
@@ -867,9 +868,10 @@ document.addEventListener('DOMContentLoaded', function () {
     PadInput.readAll(navigator.getGamepads(), padState);
     if (padState.pad) padRumble = padState.pad;
     if (padState.angle !== null) {
+      const prev = steerMode === 'pad' ? lastSteerAngle : null;
       padActive = true;
       steerMode = 'pad';
-      steerThrottled(snapStick(padState.angle), now);
+      steerThrottled(snapStick(padState.angle, prev), now);
     }
     if (padState.fire) {
       padActive = true;
@@ -998,7 +1000,7 @@ document.addEventListener('DOMContentLoaded', function () {
     setKnob(dx, dy);
     if (dist > STICK_DEADZONE) {
       const first = stick.angle === null;
-      stick.angle = snapStick(Math.atan2(dy, dx));
+      stick.angle = snapStick(Math.atan2(dy, dx), stick.angle);
       if (first) emitSteer(stick.angle, perfNow()); // el primer rumbo sale enseguida
     }
   }
