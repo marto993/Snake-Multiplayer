@@ -242,6 +242,21 @@ test('con más agresividad, tira donde antes no', () => {
   assert.ok(decisions(eager, me, world([me, rival]), 8).fireTick < Infinity);
 });
 
+test('el que caza persigue a un rival que puede rematar en lugar de ir a una comida lejana', () => {
+  const me = snake('a', 300, 200, 20);
+  const rival = snake('b', 420, 330, 6, Math.PI);   // corto: lo deja fuera en dos impactos
+  const foods = [{ x: 700, y: 100, score: 3 }];
+  const goalOf = skill => {
+    const brain = createBrain('extreme', seeded(2), skill);
+    for (let n = 0; n < 8 && !brain.goal; n++) stepBot(brain, me, world([me, rival], { foods }));
+    return brain.goal;
+  };
+  const hunter = goalOf({ ...SKILLS.extreme, hunt: 1, hesitate: 0, notice: 0 });
+  assert.ok(hunter && hunter.hunt === rival, JSON.stringify(hunter && { x: hunter.x, y: hunter.y }));
+  const eater = goalOf({ ...SKILLS.extreme, hunt: 0, hesitate: 0, notice: 0 });
+  assert.equal(eater && eater.item, foods[0]);
+});
+
 test('solo pide los ocho rumbos y nunca aprieta antes de pressGap', () => {
   for (const level of Object.keys(SKILLS)) {
     const foods = Array.from({ length: 20 }, (_, i) => ({ x: (i * 157) % 760, y: (i * 89) % 420, score: 1 }));
@@ -258,7 +273,9 @@ test('va a la comida más cercana y la come', () => {
   const near = { x: 300, y: 320, score: 3 };
   const { eaten } = run('extreme', [near, { x: 700, y: 200, score: 3 }], 30);
   assert.equal(eaten[0].food, near);
-  assert.ok(eaten[0].tick <= 18, String(eaten[0].tick));
+  // Sin vueltas: lo que tarda en llegar, más notarla y decidirse
+  const extra = SKILLS.extreme.notice + Math.ceil(SKILLS.extreme.hesitate * 1.5);
+  assert.ok(eaten[0].tick <= 18 + extra, String(eaten[0].tick));
 });
 
 test('llega a una comida fuera de sus líneas sin dar vueltas', () => {
@@ -284,7 +301,7 @@ test('no vuelve para el otro lado justo después de girar si tiene otra opción'
   // Acaba de girar a la izquierda: entre una comida que pide volver a la derecha y otra apenas más
   // lejos que sigue para el mismo lado, va a la segunda
   const me = snake('a', 300, 200, 3);
-  const brain = createBrain('extreme', seeded(3));
+  const brain = createBrain('extreme', seeded(3), { ...SKILLS.extreme, hesitate: 0, notice: 0 });
   brain.turnSign = -1;
   brain.turnEndAt = brain.tick + 1;
   const right = { x: 351, y: 251, score: 3 };   // ↘, unos 6 pasos
@@ -335,6 +352,16 @@ test('una comida nueva recién cuenta después de notice pasos', () => {
   assert.ok(switched - appeared >= skill.notice, `la tomó ${switched - appeared} pasos después de aparecer`);
 });
 
+test('con hesitate, la primera flecha de un objetivo nuevo sale más tarde', () => {
+  const first = skill => {
+    const { brain, t0 } = run(skill, [{ x: 300, y: 320, score: 3 }], 40);
+    return brain.log.length ? brain.log[0].tick - t0 : Infinity;
+  };
+  const quick = first({ ...SKILLS.extreme, hesitate: 0 });
+  const slow = first({ ...SKILLS.extreme, hesitate: 10 });
+  assert.ok(slow >= quick + 5, `sin dudar ${quick}, dudando ${slow}`);
+});
+
 test('si se comen su comida, deja de ir hacia ella', () => {
   const me = snake('a', 300, 200, 3);
   const brain = createBrain('medium', seeded(2));
@@ -381,7 +408,7 @@ test('con mucho error al apretar, corrige como mucho MAX_FIXES veces la misma co
 
 test('reacción: la primera flecha sale recién después de delay', () => {
   const first = level => {
-    const { brain, t0 } = run(level, [{ x: 300, y: 320, score: 3 }], 30);
+    const { brain, t0 } = run(level, [{ x: 300, y: 320, score: 3 }], 60);
     return brain.log[0].tick - t0;
   };
   for (const level of Object.keys(SKILLS)) assert.ok(first(level) > SKILLS[level].delay, level);

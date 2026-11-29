@@ -30,6 +30,7 @@ const HIT_REACH = 0.7;
 // sight: radio alrededor de la cabeza dentro del cual mira la comida (px); si no hay nada, mira
 //   las más cercanas
 // notice: pasos que tarda en notar una comida o un consumible nuevo (también los restos)
+// hesitate: pasos que tarda, en promedio, en arrancar hacia un objetivo nuevo (elegir lleva tiempo)
 // pressError: desvío típico del momento en que aprieta cada flecha, en pasos
 // pressGap: pausa mínima entre dos flechas, en pasos (el límite de un dedo; no cuenta para disparar)
 // aimError: desvío típico del momento en que dispara, en pasos
@@ -37,6 +38,7 @@ const HIT_REACH = 0.7;
 // foodNoise: cuánto se equivoca al valorar la comida (0 = nada)
 // contest: deja la comida a la que un rival llega antes
 // aggression: cuánto valen disparar y apuntar frente a comer (1 = lo que cortan; más, tira más)
+// hunt: cuánto le interesa perseguir a un rival para tirarle (0 = nunca; compite con la comida)
 // aim: gira a propósito para disparar (0 = solo dispara a lo que le queda enfrente)
 // range: hasta qué distancia dispara (px)
 // minShot: ganancia mínima esperada para disparar, en segmentos
@@ -47,23 +49,23 @@ const HIT_REACH = 0.7;
 // breakShield: gasta un disparo en romper un escudo si el corte siguiente lo vale
 const SKILLS = {
   easy: {
-    thinkEvery: 4, delay: 6, sight: 160, notice: 8, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
-    contest: false, aggression: 1, aim: 0, range: 150, minShot: 2, shotPause: 2000, fireChance: 0.2,
+    thinkEvery: 4, delay: 6, sight: 160, notice: 8, hesitate: 14, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
+    contest: false, aggression: 1, hunt: 0, aim: 0, range: 150, minShot: 2, shotPause: 2000, fireChance: 0.2,
     powers: 0.1, dodge: 0, breakShield: false
   },
   medium: {
-    thinkEvery: 2, delay: 4, sight: 200, notice: 6, pressError: 0.8, pressGap: 4, aimError: 1.2, depth: 3, width: 7, foodNoise: 0.2,
-    contest: true, aggression: 1, aim: 0.5, range: 380, minShot: 2.5, shotPause: 500, fireChance: 0.8,
+    thinkEvery: 2, delay: 4, sight: 200, notice: 6, hesitate: 10, pressError: 0.8, pressGap: 4, aimError: 1.2, depth: 3, width: 7, foodNoise: 0.2,
+    contest: true, aggression: 1, hunt: 0, aim: 0.5, range: 380, minShot: 2.5, shotPause: 500, fireChance: 0.8,
     powers: 1, dodge: 0.4, breakShield: false
   },
   hard: {
-    thinkEvery: 2, delay: 3, sight: 260, notice: 4, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
-    contest: true, aggression: 1, aim: 0.55, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
+    thinkEvery: 2, delay: 3, sight: 260, notice: 4, hesitate: 5, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
+    contest: true, aggression: 1, hunt: 0.3, aim: 0.55, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
     powers: 1, dodge: 0.4, breakShield: false
   },
   extreme: {
-    thinkEvery: 1, delay: 2, sight: 340, notice: 2, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
-    contest: true, aggression: 1, aim: 0.7, range: 900, minShot: 2.5, shotPause: 400, fireChance: 1,
+    thinkEvery: 1, delay: 2, sight: 340, notice: 2, hesitate: 3, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
+    contest: true, aggression: 1, hunt: 0.8, aim: 0.7, range: 900, minShot: 2.5, shotPause: 400, fireChance: 1,
     powers: 1, dodge: 1, breakShield: true
   }
 };
@@ -102,6 +104,10 @@ const DEATH_COST = 20;
 const FINISH_HITS = 4;
 // Pegarle al que va primero (el más largo) vale este factor más
 const LEADER_BONUS = 1.5;
+// Perseguir: va a donde va a estar la cabeza del rival (a mitad de camino), hasta quedar a HUNT_REACH
+// celdas, y desde ahí apunta como siempre. Una persecución vale como HUNT_SHOTS impactos.
+const HUNT_REACH = 4;
+const HUNT_SHOTS = 2;
 // Si mi cuerpo está en la línea más allá del blanco (la cola que todavía no cruzó un portal queda
 // adelante, en la misma fila), un tiro que le erra me da a mí: probabilidad de que eso pase
 const MISS_RISK = 0.5;
@@ -283,7 +289,7 @@ function think(brain, me, world) {
     brain.resumeAt = 0;
     brain.goal = null;
     why = 'route';
-  } else if (goal && !stillThere(world, goal.item)) {
+  } else if (goal && (goal.hunt ? goal.hunt.gameover || !goal.hunt.segments.length : !stillThere(world, goal.item))) {
     brain.goal = null;
     why = 'route';
   } else if (goal && !goal.onLine && !brain.presses.length && me.heading === me.targetHeading) {
@@ -292,7 +298,10 @@ function think(brain, me, world) {
     if (straightTicks(stateOf(me, brain.self), goal.x, goal.y, goal.reach, world.config) === Infinity) why = 'fix';
     else goal.onLine = true;
   } else if (goal && brain.tick > goal.contactAt + MISS_SLACK) {
-    if (goal.fixes >= MAX_FIXES) {
+    if (goal.hunt) {
+      // Llegó a donde iba a estar el rival: elige de nuevo (seguir persiguiendo o comer)
+      why = 'route';
+    } else if (goal.fixes >= MAX_FIXES) {
       // La erró varias veces: la deja un rato, como quien se cansa de rodearla
       skip(brain, goal.item);
       why = 'route';
@@ -331,11 +340,14 @@ function makeCtx(me, world) {
 function plan(brain, me, world, why) {
   const { skill } = brain;
   const cfg = world.config;
-  const startAt = brain.tick + skill.delay;
+  let startAt = brain.tick + skill.delay;
   brain.reviewAt = brain.tick + PLAN_TICKS;
 
+  // Sin objetivo, elegir uno nuevo lleva un rato: mientras tanto sigue con lo que tenía programado, y
+  // elige desde donde va a estar al terminar de decidirse
+  if (why === 'route' && !brain.goal) startAt += hesitation(brain);
   // Lo programado antes de startAt sigue en pie; el plan nuevo arranca desde ahí
-  const self = predictSelf(brain, me, cfg, skill.delay, brain.self);
+  const self = predictSelf(brain, me, cfg, startAt - brain.tick, brain.self);
   const limits = brain.limits;
   limits.gap = skill.pressGap;
   limits.earliest = Math.max(0, lastPressAtBefore(brain, startAt) + skill.pressGap - startAt);
@@ -359,20 +371,31 @@ function plan(brain, me, world, why) {
     const ctx = makeCtx(me, world);
     const targets = listTargets(brain, me, world, ctx, self);
     const best = planFood(self, targets, skill, cfg);
-    if (why === 'review' && goal) {
+    const hunt = skill.hunt > 0 ? bestHunt(brain, me, world, self) : null;
+    const hunting = hunt && (!best || hunt.value > best.value);
+    if (why === 'review' && goal && !goal.hunt && !hunting) {
       const current = targets.find(t => t.item === goal.item);
       if (current && (!best || best.target.item === goal.item ||
           best.value <= planFood(self, targets, skill, cfg, current).value * SWITCH_MARGIN)) {
         return;
       }
     }
-    if (!best) {
+    if (!hunting && !best) {
       brain.goal = null;
       return;
     }
-    const t = best.target;
-    goal = { item: t.item, x: t.x, y: t.y, reach: t.reach, value: best.value, contactAt: Infinity, fixes: 0, onLine: false };
-    why = 'route';
+    if (hunting) {
+      // Perseguir: el objetivo es un punto por donde va a pasar el rival; no se corrige, se rehace
+      goal = {
+        item: hunt.rival, hunt: hunt.rival, x: hunt.x, y: hunt.y, reach: HUNT_REACH * cfg.segmentSize,
+        value: hunt.value, contactAt: Infinity, fixes: 0, onLine: true
+      };
+      why = 'hunt';
+    } else {
+      const t = best.target;
+      goal = { item: t.item, x: t.x, y: t.y, reach: t.reach, value: best.value, contactAt: Infinity, fixes: 0, onLine: false };
+      why = 'route';
+    }
   }
 
   const route = solveRoute(self, goal.x, goal.y, goal.reach, cfg, limits, brain.route);
@@ -381,6 +404,42 @@ function plan(brain, me, world, why) {
     return;
   }
   commit(brain, goal, startAt, route, why);
+}
+
+function hesitation(brain) {
+  const { skill, rng } = brain;
+  return skill.hesitate ? Math.round(skill.hesitate * (0.5 + rng())) : 0;
+}
+
+// El mejor rival para perseguir -> { rival, x, y, value } o null. Va a donde va a estar su cabeza (a
+// mitad de camino, si sigue derecho); vale como HUNT_SHOTS impactos, con las mismas preferencias de
+// giro que la comida y descontado por los pasos que tarda en llegar
+function bestHunt(brain, me, world, self) {
+  const { skill } = brain;
+  const cfg = world.config;
+  if (!cfg.attacksEnabled || me.segments.length < 3) return null;
+  const ctx = fightCtx(brain, me, world);
+  const cell = cfg.segmentSize;
+  const aggression = skill.aggression === undefined ? 1 : skill.aggression;
+  const recent = recentTurn(brain, me, self);
+  const route = brain.route;
+  let best = null;
+  for (const rival of ctx.rivals) {
+    if (rival.hasEffect('immunity', world.now + 1500)) continue;
+    const d = distance(self, rival.segments[0], cfg);
+    if (d > skill.range) continue;
+    const ahead = ctx.ahead.get(rival.id);
+    const p = ahead[Math.min(ahead.length - 1, Math.round(d / cell / 2))];
+    const ticks = routeTicks(self, p.x, p.y, HUNT_REACH * cell, cfg, brain.limits, route);
+    if (ticks === Infinity) continue;
+    const lost = segmentsLost(rival.segments.length, cfg);
+    let value = cutValue(me, rival, lost, p, world, ctx) * HUNT_SHOTS * aggression * skill.hunt;
+    value *= turnPreference(brain, self, recent, routeTurn(self.t, route), routeTurnSigned(self.t, route),
+      route.count ? notches(self.t, route.h[0]) : 0, skill.delay + (route.count ? route.at[0] : 0));
+    value *= Math.pow(DISCOUNT, skill.delay + ticks);
+    if (!best || value > best.value) best = { rival, x: p.x, y: p.y, value };
+  }
+  return best;
 }
 
 // Reemplaza el plan desde startAt por las flechas del camino y fija el objetivo
