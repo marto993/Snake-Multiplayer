@@ -157,3 +157,12 @@ test('straightTicks: si sigue derecho (terminando el giro en curso), cuándo toc
   if (r.count === 0) assert.equal(straightTicks(turning, 200, 229, R, cfg), r.ticks);
   assert.equal(straightTicks(turning, 200, 229, R, cfg), touchTick(turning, createRoute(), 200, 229, R, cfg));
 });
+
+test('straightTicks: también toca yendo derecho por el lado largo de la arena', () => {
+  // 400 px adelante; por el portal de atrás queda a 368, pero yendo derecho también se llega
+  const t = straightTicks({ x: 300, y: 200, h: 0, t: 0 }, 700, 200, R, cfg);
+  assert.ok(t >= 32 && t <= 34, String(t));
+  // Y en vertical, hacia arriba: 230 px por el lado largo (el alto es 432)
+  const v = straightTicks({ x: 300, y: 400, h: 6, t: 6 }, 300, 170, R, cfg);
+  assert.ok(v >= 18 && v <= 20, String(v));
+});

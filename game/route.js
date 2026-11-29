@@ -81,6 +81,7 @@ function stateOf(snake, out) {
 // de los giros, que son pocos, se simulan. Si ninguno llega, se prueban tres tramos.
 
 const MAX_ROUTE_TICKS = 90;
+const IMAGE_SLACK = 8;     // celdas de más, sobre media arena, para mirar la otra imagen en straightTicks
 const KEEP = 4;            // candidatos que guarda la búsqueda, por si el mejor no pasa la verificación
 const PREFIX_LIMIT = 24;   // tope de pasos para terminar de girar al primer tramo
 const ORDER = [0, 1, -1, 2, -2, 3, -3, 4];   // primer tramo: empezando por el rumbo que ya pidió
@@ -304,11 +305,16 @@ function routeTicks(start, tx, ty, reach, cfg, limits, out) {
 }
 
 // Si sigue derecho, sin apretar nada (terminando el giro que tenga en curso), el paso en que toca
-// (tx, ty), o Infinity. Para notar antes de llegar que el camino ya no toca el objetivo.
+// (tx, ty), o Infinity. Para notar antes de llegar que el camino ya no toca el objetivo. Cerca de
+// media arena de distancia, la cabeza de ahora y el punto desde el que el bot planeó (unos pasos más
+// adelante) pueden ver el objetivo por lados distintos de un portal: por eso también mira la otra
+// imagen en cada eje, si queda a menos de media arena más IMAGE_SLACK celdas.
 function straightTicks(start, tx, ty, reach, cfg) {
   useCell(cfg.segmentSize);
-  const dx = wrapDelta(tx - start.x, cfg.canvasWidth);
-  const dy = wrapDelta(ty - start.y, cfg.canvasHeight);
+  const w = cfg.canvasWidth;
+  const hgt = cfg.canvasHeight;
+  const dx = wrapDelta(tx - start.x, w);
+  const dy = wrapDelta(ty - start.y, hgt);
   const r2 = reach * reach;
   let x = 0;
   let y = 0;
@@ -322,8 +328,16 @@ function straightTicks(start, tx, ty, reach, cfg) {
     k++;
     if (touched) return k;
   }
-  const m = legContact(dx - x, dy - y, h, reach);
-  return m === Infinity ? Infinity : k + m;
+  const slack = IMAGE_SLACK * cfg.segmentSize;
+  const ox = dx > 0 ? dx - w : dx + w;
+  const oy = dy > 0 ? dy - hgt : dy + hgt;
+  const useX = Math.abs(ox) <= w / 2 + slack;
+  const useY = Math.abs(oy) <= hgt / 2 + slack;
+  let best = k + legContact(dx - x, dy - y, h, reach);
+  if (useX) best = Math.min(best, k + legContact(ox - x, dy - y, h, reach));
+  if (useY) best = Math.min(best, k + legContact(dx - x, oy - y, h, reach));
+  if (useX && useY) best = Math.min(best, k + legContact(ox - x, oy - y, h, reach));
+  return best;
 }
 
 // El mejor camino a (tx, ty), verificado paso a paso con step: si por redondeo un candidato no toca

@@ -27,6 +27,9 @@ const HIT_REACH = 0.7;
 // delay: pasos que tarda en reaccionar a lo que pasa afuera (un paso son 60 a 70 ms; una persona
 //   tarda unos 250 ms)
 // thinkEvery: cada cuántos pasos revisa si pasó algo que lo obligue a decidir
+// sight: radio alrededor de la cabeza dentro del cual mira la comida (px); si no hay nada, mira
+//   las más cercanas
+// notice: pasos que tarda en notar una comida o un consumible nuevo (también los restos)
 // pressError: desvío típico del momento en que aprieta cada flecha, en pasos
 // pressGap: pausa mínima entre dos flechas, en pasos (el límite de un dedo; no cuenta para disparar)
 // aimError: desvío típico del momento en que dispara, en pasos
@@ -43,22 +46,22 @@ const HIT_REACH = 0.7;
 // breakShield: gasta un disparo en romper un escudo si el corte siguiente lo vale
 const SKILLS = {
   easy: {
-    thinkEvery: 4, delay: 6, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
+    thinkEvery: 4, delay: 6, sight: 160, notice: 8, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
     contest: false, aim: 0, range: 150, minShot: 2, shotPause: 2000, fireChance: 0.2,
     powers: 0.1, dodge: 0, breakShield: false
   },
   medium: {
-    thinkEvery: 2, delay: 4, pressError: 0.8, pressGap: 4, aimError: 1.2, depth: 3, width: 7, foodNoise: 0.2,
+    thinkEvery: 2, delay: 4, sight: 200, notice: 6, pressError: 0.8, pressGap: 4, aimError: 1.2, depth: 3, width: 7, foodNoise: 0.2,
     contest: true, aim: 0.5, range: 380, minShot: 2.5, shotPause: 500, fireChance: 0.8,
     powers: 1, dodge: 0.4, breakShield: false
   },
   hard: {
-    thinkEvery: 2, delay: 3, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
+    thinkEvery: 2, delay: 3, sight: 260, notice: 4, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
     contest: true, aim: 0.55, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
     powers: 1, dodge: 0.4, breakShield: false
   },
   extreme: {
-    thinkEvery: 1, delay: 2, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
+    thinkEvery: 1, delay: 2, sight: 340, notice: 2, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
     contest: true, aim: 0.7, range: 900, minShot: 2.5, shotPause: 400, fireChance: 1,
     powers: 1, dodge: 1, breakShield: true
   }
@@ -72,6 +75,7 @@ const MISS_SLACK = 1;           // pasos de gracia después del contacto planead
 const MAX_FIXES = 2;            // correcciones seguidas a un mismo objetivo antes de abandonarlo
 const FIX_MAX_NOTCHES = 2;      // una corrección gira como mucho 90°: si le quedó más atrás, la deja
 const MAX_FOOD_CANDIDATES = 12; // comidas que pasan del prefiltro al cálculo de caminos
+const MIN_TARGETS = 3;          // sin nada a la vista, mira las tantas más cercanas
 // Una persona prefiere lo que tiene adelante: cada muesca de 45° que hay que girar para llegar a un
 // objetivo le baja el valor por este factor (0,85 equivale a unos 4,5 pasos más de distancia)
 const TURN_KEEP = 0.85;
@@ -144,6 +148,7 @@ function createBrain(level, rng = Math.random, skill = SKILLS[botLevel(level)]) 
     lastShotAt: -Infinity,
     seenShots: new Map(),         // disparo -> si decidió esquivarlo
     foodBias: new Map(),          // comida -> error con que la valora (no cambia en cada paso)
+    seenFood: new Map(),          // comida o consumible -> paso en que lo vio por primera vez
     foodBiasUntil: 0,
     log: null,                    // si es un arreglo, cada flecha apretada agrega { tick, h, why }
     // Objetos de trabajo, para no crear memoria en cada paso
@@ -260,6 +265,7 @@ function stillThere(world, item) {
 // Esquivar va primero: es lo único que interrumpe un tiro apuntado.
 function think(brain, me, world) {
   brain.askedNow = headingIndex(me.targetHeading);
+  noticeItems(brain, world);
   if (dodge(brain, me, world)) return;
   // Apuntando o esquivando: no toca las flechas hasta terminar
   if (brain.resumeAt > brain.tick) return;
@@ -294,6 +300,16 @@ function think(brain, me, world) {
   }
   if (why) plan(brain, me, world, why);
   fight(brain, me, world);
+}
+
+// Anota cuándo vio por primera vez cada comida y consumible; olvida los que ya no están
+function noticeItems(brain, world) {
+  const seen = brain.seenFood;
+  for (const item of world.foods) if (!seen.has(item)) seen.set(item, brain.tick);
+  for (const item of world.consumables) if (!seen.has(item)) seen.set(item, brain.tick);
+  if (brain.tick % PLAN_TICKS === 0 && seen.size > world.foods.length + world.consumables.length) {
+    for (const item of seen.keys()) if (!stillThere(world, item)) seen.delete(item);
+  }
 }
 
 function makeCtx(me, world) {
@@ -419,12 +435,25 @@ function listTargets(brain, me, world, ctx, self) {
     return b;
   };
 
+  // Atención: lo que todavía no notó no cuenta (salvo su objetivo); de lo demás, lo que está dentro
+  // de su radio o, si no hay nada, lo más cercano
+  const goalItem = brain.goal ? brain.goal.item : null;
+  const head = me.segments[0];
+  const sight = skill.sight === undefined ? Infinity : skill.sight;
+  const notice = skill.notice || 0;
+  const noticed = item => {
+    if (item === goalItem || !notice) return true;
+    const at = brain.seenFood.get(item);
+    return at !== undefined && brain.tick - at >= notice;
+  };
+
   // Prefiltro: por la distancia en ocho rumbos, sin buscar caminos
   const candidates = [];
   const consider = (item, value, itemReach) => {
-    if (value <= 0 || item === skip) return;
+    if (value <= 0 || item === skip || !noticed(item)) return;
     const est = octile(wrapDelta(item.x - self.x, w), wrapDelta(item.y - self.y, h)) / cell;
-    candidates.push({ item, value, reach: itemReach, rate: value * Math.pow(DISCOUNT, est) });
+    const away = item === goalItem ? 0 : distance(head, item, cfg);
+    candidates.push({ item, value, reach: itemReach, rate: value * Math.pow(DISCOUNT, est), away });
   };
   for (const food of world.foods) {
     // Lo comido crece de a un segmento por paso: cerca del final no todo llega a contar
@@ -442,6 +471,18 @@ function listTargets(brain, me, world, ctx, self) {
       else if (item.type === 'fan') value = canBeHurt ? 2 + longest(ctx.rivals) * 0.1 : 0;
       if (active) value *= 0.25;
       consider(item, value * skill.powers * bias(item), cell * PICKUP_REACH);
+    }
+  }
+  if (sight !== Infinity && candidates.length) {
+    let inSight = 0;
+    for (const c of candidates) if (c.away <= sight) inSight++;
+    if (inSight) {
+      let k = 0;
+      for (const c of candidates) if (c.away <= sight) candidates[k++] = c;
+      candidates.length = k;
+    } else {
+      candidates.sort((a, b) => a.away - b.away);
+      if (candidates.length > MIN_TARGETS) candidates.length = MIN_TARGETS;
     }
   }
   candidates.sort((a, b) => b.rate - a.rate);

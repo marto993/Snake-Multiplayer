@@ -273,6 +273,47 @@ test('no vuelve para el otro lado justo después de girar si tiene otra opción'
   assert.equal(brain.goal && brain.goal.item, left);
 });
 
+// Hasta que el bot elige objetivo (o se acaban los pasos) -> el objetivo
+function firstGoal(skill, foods, ticks = 20) {
+  const me = snake('a', 300, 200, 3);
+  const brain = createBrain('extreme', seeded(1), skill);
+  for (let n = 0; n < ticks && !brain.goal; n++) stepBot(brain, me, world([me], { foods }));
+  return brain.goal && brain.goal.item;
+}
+
+test('no ve la comida fuera de su radio si hay otra adentro', () => {
+  const far = { x: 600, y: 200, score: 5 };   // 300 px adelante, grande
+  const near = { x: 300, y: 290, score: 1 };  // 90 px al costado, chica
+  assert.equal(firstGoal({ ...SKILLS.extreme, sight: Infinity, notice: 0 }, [far, near]), far);
+  assert.equal(firstGoal({ ...SKILLS.extreme, sight: 150, notice: 0 }, [far, near]), near);
+});
+
+test('sin nada a la vista, igual va a la más cercana', () => {
+  const a = { x: 600, y: 200, score: 2 };
+  const b = { x: 100, y: 400, score: 2 };
+  assert.equal(firstGoal({ ...SKILLS.extreme, sight: 50, notice: 0 }, [a, b]), a);
+});
+
+test('una comida nueva recién cuenta después de notice pasos', () => {
+  const skill = { ...SKILLS.extreme, sight: Infinity, notice: 6 };
+  const me = snake('a', 300, 200, 3);
+  const brain = createBrain('extreme', seeded(1), skill);
+  const far = { x: 700, y: 200, score: 2 };
+  const foods = [far];
+  for (let n = 0; n < 12; n++) stepBot(brain, me, world([me], { foods }));
+  assert.equal(brain.goal && brain.goal.item, far);
+  const fresh = { x: 360, y: 200, score: 5 };   // adelante, cerca y grande
+  foods.push(fresh);
+  const appeared = brain.tick;
+  let switched = null;
+  for (let n = 0; n < 30 && switched === null; n++) {
+    stepBot(brain, me, world([me], { foods }));
+    if (brain.goal && brain.goal.item === fresh) switched = brain.tick;
+  }
+  assert.ok(switched !== null, 'nunca la tomó');
+  assert.ok(switched - appeared >= skill.notice, `la tomó ${switched - appeared} pasos después de aparecer`);
+});
+
 test('si se comen su comida, deja de ir hacia ella', () => {
   const me = snake('a', 300, 200, 3);
   const brain = createBrain('medium', seeded(2));

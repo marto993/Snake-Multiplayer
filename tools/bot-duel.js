@@ -29,22 +29,22 @@ const HIT_REACH = 0.7;
 
 // Imitadores de una persona con teclado (docs/GAMEPLAY_SPEC.md, etapa 6): el cerebro de los bots
 // con valores de persona, para medir cuánto le cuesta a alguien ganarle a cada nivel. Reacción de
-// 250 a 330 ms, error al apretar y una pausa entre flechas de persona; puntería y esquive de menos a
-// más. Valores fijos, escritos acá y no copiados de SKILLS: si cambiaran al calibrar los niveles,
+// 250 a 330 ms, error al apretar y una pausa entre flechas de persona, atención de persona (miran la
+// comida cercana y notan tarde la nueva); puntería y esquive de menos a más. Valores fijos, escritos acá y no copiados de SKILLS: si cambiaran al calibrar los niveles,
 // cualquier curva saldría y se mediría contra una persona que no existe.
 const PERSONAS = {
   novato: {
-    thinkEvery: 4, delay: 5, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
+    thinkEvery: 4, delay: 5, sight: 150, notice: 8, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
     contest: false, aim: 0, range: 150, minShot: 2, shotPause: 1500, fireChance: 0.3,
     powers: 0.1, dodge: 0, breakShield: false
   },
   casual: {
-    thinkEvery: 2, delay: 4, pressError: 1, pressGap: 5, aimError: 1.5, depth: 2, width: 6, foodNoise: 0.35,
+    thinkEvery: 2, delay: 4, sight: 180, notice: 6, pressError: 1, pressGap: 5, aimError: 1.5, depth: 2, width: 6, foodNoise: 0.35,
     contest: false, aim: 0.3, range: 260, minShot: 3, shotPause: 800, fireChance: 0.6,
     powers: 0.7, dodge: 0.2, breakShield: false
   },
   bueno: {
-    thinkEvery: 2, delay: 4, pressError: 0.7, pressGap: 4, aimError: 1, depth: 3, width: 7, foodNoise: 0.15,
+    thinkEvery: 2, delay: 4, sight: 220, notice: 5, pressError: 0.7, pressGap: 4, aimError: 1, depth: 3, width: 7, foodNoise: 0.15,
     contest: true, aim: 0.6, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
     powers: 1, dodge: 0.5, breakShield: false
   }
