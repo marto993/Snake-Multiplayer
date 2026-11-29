@@ -15,7 +15,7 @@
 const { wrapDelta } = require('./geometry');
 const { fanDirections } = require('./projectiles');
 const {
-  headingAngle, headingIndex, notches, step, stateOf, createRoute, solveRoute, routeTicks, octile
+  headingAngle, headingIndex, notches, step, stateOf, createRoute, solveRoute, routeTicks, straightTicks, octile
 } = require('./route');
 
 // Alcances del servidor (index.js), en celdas: los bots cuentan con los mismos
@@ -69,7 +69,22 @@ const PLAN_TICKS = 8;           // cada cuántos pasos revisa si hay una comida 
 const SWITCH_MARGIN = 1.3;      // cuánto más tiene que valer otra comida para cambiar de objetivo
 const MISS_SLACK = 1;           // pasos de gracia después del contacto planeado antes de corregir
 const MAX_FIXES = 2;            // correcciones seguidas a un mismo objetivo antes de abandonarlo
+const FIX_MAX_NOTCHES = 2;      // una corrección gira como mucho 90°: si le quedó más atrás, la deja
 const MAX_FOOD_CANDIDATES = 12; // comidas que pasan del prefiltro al cálculo de caminos
+// Una persona prefiere lo que tiene adelante: cada muesca de 45° que hay que girar para llegar a un
+// objetivo le baja el valor por este factor (0,85 equivale a unos 4,5 pasos más de distancia)
+const TURN_KEEP = 0.85;
+// Y no da vueltas: un objetivo que la haría completar LOOP_NOTCHES muescas (225°) hacia el mismo lado
+// en los últimos LOOP_WINDOW pasos vale este factor menos. Sin esto, con la arena llena de comida,
+// el bot barría círculos comiendo lo que tenía alrededor.
+const LOOP_KEEP = 0.3;
+const LOOP_NOTCHES = 5;
+const LOOP_WINDOW = 30;
+// Y evita volver para el otro lado justo después de girar (girar 45° para comer algo y enseguida
+// volver es el cambio de carril que, repetido, traza ángulos que con flechas no salen): un objetivo
+// que pide eso vale este factor menos
+const REVERSE_KEEP = 0.15;
+const REVERSE_TICKS = 4;
 // Eliminación (docs/GAMEPLAY_SPEC.md, etapa 5), en segmentos: dejar fuera a un rival saca a un
 // competidor de la partida; quedar fuera es lo peor que puede pasar
 const KILL_VALUE = 8;
@@ -113,8 +128,11 @@ function createBrain(level, rng = Math.random, skill = SKILLS[botLevel(level)]) 
     tick: Math.floor(rng() * PLAN_TICKS),  // desfasa las revisiones de los bots de una sala
     presses: [],                  // flechas programadas: { at, h, why }, por paso del bot
     lastDoneAt: -Infinity,        // paso de la última flecha apretada
+    turns: [],                    // giros de las flechas apretadas: { tick, notches } (los últimos LOOP_WINDOW pasos)
+    turnSign: 0,                  // hacia dónde giró la última flecha (1 derecha, -1 izquierda)
+    turnEndAt: -Infinity,         // paso en que termina ese giro
     fireAt: Infinity,             // paso del disparo programado
-    goal: null,                   // { item, x, y, reach, value, contactAt, fixes }
+    goal: null,                   // { item, x, y, reach, value, contactAt, fixes, onLine }
     reviewAt: 0,
     skipItem: null,               // objetivo abandonado tras errarlo varias veces
     skipUntil: 0,
@@ -145,6 +163,14 @@ function stepBot(brain, me, world) {
   const presses = brain.presses;
   while (presses.length && presses[0].at <= brain.tick) {
     const press = presses.shift();
+    const turn = notches(headingIndex(me.targetHeading), press.h);
+    if (turn) {
+      brain.turnSign = Math.sign(turn);
+      brain.turnEndAt = brain.tick + Math.abs(turn);
+      const turns = brain.turns;
+      while (turns.length && turns[0].tick <= brain.tick - LOOP_WINDOW) turns.shift();
+      turns.push({ tick: brain.tick, notches: turn });
+    }
     decision.angle = headingAngle(press.h);
     brain.lastDoneAt = brain.tick;
     if (brain.log) brain.log.push({ tick: brain.tick, h: press.h, why: press.why });
@@ -216,12 +242,15 @@ function think(brain, me, world) {
   if (goal && !stillThere(world, goal.item)) {
     brain.goal = null;
     why = 'route';
+  } else if (goal && !goal.onLine && !brain.presses.length && me.heading === me.targetHeading) {
+    // Ya apretó todo y terminó de girar: si la línea recta no toca el objetivo, lo nota antes de
+    // llegar y corrige con un toque, como quien ve que va a pasar a una fila
+    if (straightTicks(stateOf(me, brain.self), goal.x, goal.y, goal.reach, world.config) === Infinity) why = 'fix';
+    else goal.onLine = true;
   } else if (goal && brain.tick > goal.contactAt + MISS_SLACK) {
     if (goal.fixes >= MAX_FIXES) {
       // La erró varias veces: la deja un rato, como quien se cansa de rodearla
-      brain.skipItem = goal.item;
-      brain.skipUntil = brain.tick + PLAN_TICKS * 2;
-      brain.goal = null;
+      skip(brain, goal.item);
       why = 'route';
     } else {
       why = 'fix';
@@ -258,8 +287,20 @@ function plan(brain, me, world, why) {
 
   let goal = brain.goal;
   if (why === 'fix') {
-    goal.fixes++;
-  } else {
+    const fix = solveRoute(self, goal.x, goal.y, goal.reach, cfg, limits, brain.route);
+    if (fix && goal.fixes < MAX_FIXES && routeTurn(self.t, fix) <= FIX_MAX_NOTCHES) {
+      goal.fixes++;
+      goal.onLine = false;
+      commit(brain, goal, startAt, fix, 'fix');
+      return;
+    }
+    // Se pasó y le quedó atrás, o ya la corrigió MAX_FIXES veces: la deja y sigue, en lugar de dar la
+    // vuelta para buscarla
+    skip(brain, goal.item);
+    goal = null;
+    why = 'route';
+  }
+  {
     const ctx = makeCtx(me, world);
     const targets = listTargets(brain, me, world, ctx, self);
     const best = planFood(self, targets, skill, cfg);
@@ -275,7 +316,7 @@ function plan(brain, me, world, why) {
       return;
     }
     const t = best.target;
-    goal = { item: t.item, x: t.x, y: t.y, reach: t.reach, value: best.value, contactAt: Infinity, fixes: 0 };
+    goal = { item: t.item, x: t.x, y: t.y, reach: t.reach, value: best.value, contactAt: Infinity, fixes: 0, onLine: false };
     why = 'route';
   }
 
@@ -284,10 +325,22 @@ function plan(brain, me, world, why) {
     brain.goal = null;
     return;
   }
+  commit(brain, goal, startAt, route, why);
+}
+
+// Reemplaza el plan desde startAt por las flechas del camino y fija el objetivo
+function commit(brain, goal, startAt, route, why) {
   dropFrom(brain, startAt);
   const late = schedule(brain, startAt, route, why);
   goal.contactAt = startAt + route.ticks + late;
   brain.goal = goal;
+}
+
+// Deja un objetivo por un rato
+function skip(brain, item) {
+  brain.skipItem = item;
+  brain.skipUntil = brain.tick + PLAN_TICKS * 2;
+  brain.goal = null;
 }
 
 // Paso de la última flecha que queda antes de `at` (las de `at` en adelante las reemplaza el plan)
@@ -361,6 +414,10 @@ function listTargets(brain, me, world, ctx, self) {
   candidates.sort((a, b) => b.rate - a.rate);
   if (candidates.length > MAX_FOOD_CANDIDATES) candidates.length = MAX_FOOD_CANDIDATES;
 
+  // Lo que ya giró hacia cada lado: las flechas apretadas en la ventana y las programadas hasta self
+  let recent = notches(headingIndex(me.targetHeading), self.t);
+  for (const turn of brain.turns) if (turn.tick > brain.tick - LOOP_WINDOW) recent += turn.notches;
+
   const targets = [];
   const route = brain.route;
   for (const c of candidates) {
@@ -376,9 +433,37 @@ function listTargets(brain, me, world, ctx, self) {
       }
     }
     const arrive = route.count ? route.h[route.count - 1] : self.t;
+    value *= Math.pow(TURN_KEEP, routeTurn(self.t, route));
+    if (Math.abs(recent + routeTurnSigned(self.t, route)) >= LOOP_NOTCHES) value *= LOOP_KEEP;
+    if (route.count && brain.turnSign && Math.sign(notches(self.t, route.h[0])) === -brain.turnSign &&
+        skill.delay + route.at[0] - (brain.turnEndAt - brain.tick) < REVERSE_TICKS) {
+      value *= REVERSE_KEEP;
+    }
     targets.push({ item: c.item, x: c.item.x, y: c.item.y, value, steps, reach: c.reach, arrive });
   }
   return targets;
+}
+
+// Cuántas muescas de 45° gira en total un camino, desde el rumbo pedido t
+function routeTurn(t, route) {
+  let turn = 0;
+  let from = t;
+  for (let i = 0; i < route.count; i++) {
+    turn += Math.abs(notches(from, route.h[i]));
+    from = route.h[i];
+  }
+  return turn;
+}
+
+// Lo mismo, con signo (derecha positivo)
+function routeTurnSigned(t, route) {
+  let turn = 0;
+  let from = t;
+  for (let i = 0; i < route.count; i++) {
+    turn += notches(from, route.h[i]);
+    from = route.h[i];
+  }
+  return turn;
 }
 
 function longest(snakes) {
@@ -405,7 +490,8 @@ function planFood(self, targets, skill, cfg, first = null) {
       const heading = headingIndex(Math.atan2(dy, dx));
       const turn = Math.abs(notches(fromHeading, heading));
       const steps = Math.max(1, (octile(dx, dy) - t.reach) / cell + turn * 0.45);
-      options.push({ t, heading, time: time + steps, gain: t.value * Math.pow(DISCOUNT, time + steps) });
+      const gain = t.value * Math.pow(TURN_KEEP, turn) * Math.pow(DISCOUNT, time + steps);
+      options.push({ t, heading, time: time + steps, gain });
     }
     options.sort((a, b) => b.gain - a.gain);
     let best = 0;

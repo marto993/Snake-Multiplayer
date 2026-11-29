@@ -355,4 +355,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { playMatch, movementStats };
+module.exports = { playMatch, movementStats, main };

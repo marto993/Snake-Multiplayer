@@ -5,7 +5,7 @@ const { buildRoomConfig } = require('../game/difficulty');
 const { wrapPoint, wrapDelta, sweep } = require('../game/geometry');
 const {
   UNIT, headingIndex, headingAngle, notches, step, stateOf,
-  createRoute, solveRoute, routeTicks, pressAt, octile
+  createRoute, solveRoute, routeTicks, straightTicks, pressAt, octile
 } = require('../game/route');
 
 const cfg = buildRoomConfig('medium', { roundTime: 120 });
@@ -146,4 +146,14 @@ test('al azar: el camino toca donde dice, y routeTicks no se aleja más de un pa
     assert.ok(r.ticks <= octile(dx, dy) / cell + 8 + 2 * limits.earliest, what);
   }
   assert.ok(found > 1900, String(found));
+});
+
+test('straightTicks: si sigue derecho (terminando el giro en curso), cuándo toca', () => {
+  assert.equal(straightTicks({ x: 120, y: 120, h: 0, t: 0 }, 240, 120, R, cfg), 10);
+  assert.equal(straightTicks({ x: 120, y: 120, h: 0, t: 0 }, 240, 144, R, cfg), Infinity);   // dos filas abajo
+  assert.equal(straightTicks({ x: 120, y: 120, h: 0, t: 0 }, 60, 120, R, cfg), Infinity);    // atrás
+  const turning = { x: 300, y: 200, h: 1, t: 4 };
+  const r = solveRoute(turning, 200, 229, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  if (r.count === 0) assert.equal(straightTicks(turning, 200, 229, R, cfg), r.ticks);
+  assert.equal(straightTicks(turning, 200, 229, R, cfg), touchTick(turning, createRoute(), 200, 229, R, cfg));
 });

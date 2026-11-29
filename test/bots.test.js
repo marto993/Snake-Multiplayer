@@ -157,6 +157,27 @@ test('comida pegada al costado: la alcanza con una sola vuelta', () => {
   assert.ok(maxNetTurn(headings) <= 9, String(maxNetTurn(headings)));
 });
 
+test('prefiere la comida de adelante a una apenas más cerca que pide girar', () => {
+  const ahead = { x: 408, y: 200, score: 3 };   // 9 pasos derecho
+  const side = { x: 351, y: 251, score: 3 };    // unos 6 pasos en diagonal, girando 45°
+  const { eaten } = run('extreme', [ahead, side], 14);
+  assert.equal(eaten[0] && eaten[0].food, ahead);
+});
+
+test('no vuelve para el otro lado justo después de girar si tiene otra opción', () => {
+  // Acaba de girar a la izquierda: entre una comida que pide volver a la derecha y otra apenas más
+  // lejos que sigue para el mismo lado, va a la segunda
+  const me = snake('a', 300, 200, 3);
+  const brain = createBrain('extreme', seeded(3));
+  brain.turnSign = -1;
+  brain.turnEndAt = brain.tick + 1;
+  const right = { x: 351, y: 251, score: 3 };   // ↘, unos 6 pasos
+  const left = { x: 359.5, y: 140.5, score: 3 }; // ↗, unos 7 pasos
+  const foods = [right, left];
+  for (let n = 0; n < 4 && !brain.goal; n++) stepBot(brain, me, world([me], { foods }));
+  assert.equal(brain.goal && brain.goal.item, left);
+});
+
 test('si se comen su comida, deja de ir hacia ella', () => {
   const me = snake('a', 300, 200, 3);
   const brain = createBrain('medium', seeded(2));
@@ -173,11 +194,24 @@ test('si se comen su comida, deja de ir hacia ella', () => {
   assert.ok(brain.log.slice(since).every(p => p.why !== 'fix'));
 });
 
+test('nota antes de llegar que va a errar por una fila y corrige con un toque', () => {
+  const me = snake('a', 300, 200, 3);
+  const brain = createBrain('extreme', seeded(4));
+  brain.log = [];
+  const food = { x: 420, y: 214, score: 3 };   // la línea recta le pasa a 14 px (alcanza 10,2)
+  brain.goal = { item: food, x: food.x, y: food.y, reach: cell * 0.85, value: 3, contactAt: brain.tick + 30, fixes: 0 };
+  brain.reviewAt = brain.tick + 30;
+  for (let n = 0; n < 12; n++) stepBot(brain, me, world([me], { foods: [food] }));
+  const fix = brain.log.find(p => p.why === 'fix');
+  assert.ok(fix, JSON.stringify(brain.log));
+  assert.ok(Math.abs(notches(0, fix.h)) <= 2, String(fix.h));
+});
+
 test('con mucho error al apretar, corrige como mucho MAX_FIXES veces la misma comida', () => {
   // Una corrección puede tener más de una flecha: se cuentan las correcciones del objetivo
   const skill = { ...SKILLS.extreme, pressError: 4 };
   let corrected = 0;
-  for (let seed = 1; seed <= 6; seed++) {
+  for (let seed = 1; seed <= 30; seed++) {
     let most = 0;
     run(skill, [{ x: 520, y: 330, score: 3 }], 120, seed, brain => {
       if (brain.goal) most = Math.max(most, brain.goal.fixes);

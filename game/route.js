@@ -303,6 +303,29 @@ function routeTicks(start, tx, ty, reach, cfg, limits, out) {
   return kept[0].ticks;
 }
 
+// Si sigue derecho, sin apretar nada (terminando el giro que tenga en curso), el paso en que toca
+// (tx, ty), o Infinity. Para notar antes de llegar que el camino ya no toca el objetivo.
+function straightTicks(start, tx, ty, reach, cfg) {
+  useCell(cfg.segmentSize);
+  const dx = wrapDelta(tx - start.x, cfg.canvasWidth);
+  const dy = wrapDelta(ty - start.y, cfg.canvasHeight);
+  const r2 = reach * reach;
+  let x = 0;
+  let y = 0;
+  let h = start.h;
+  let k = 0;
+  while (h !== start.t) {
+    h = (h + Math.sign(notches(h, start.t)) + HEADINGS) % HEADINGS;
+    const touched = touches(x, y, MOVE_X[h], MOVE_Y[h], dx, dy, r2);
+    x += MOVE_X[h];
+    y += MOVE_Y[h];
+    k++;
+    if (touched) return k;
+  }
+  const m = legContact(dx - x, dy - y, h, reach);
+  return m === Infinity ? Infinity : k + m;
+}
+
 // El mejor camino a (tx, ty), verificado paso a paso con step: si por redondeo un candidato no toca
 // donde dice, pasa al siguiente. Escribe en `out` (createRoute) y lo devuelve, o null si no hay.
 // limits: { earliest, gap } (la primera pulsación no antes del paso `earliest`; entre dos, `gap` pasos).
@@ -342,5 +365,5 @@ function solveRoute(start, tx, ty, reach, cfg, limits, out) {
 
 module.exports = {
   HEADINGS, UNIT, MAX_ROUTE_TICKS, headingAngle, headingIndex, notches, step, stateOf,
-  createRoute, copyRoute, solveRoute, routeTicks, pressAt, octile
+  createRoute, copyRoute, solveRoute, routeTicks, straightTicks, pressAt, octile
 };
