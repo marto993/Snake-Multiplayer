@@ -2,8 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Snake = require('../public/snakeClass.js');
 const { buildRoomConfig } = require('../game/difficulty');
-const { wrapPoint } = require('../game/geometry');
-const { UNIT, headingIndex, headingAngle, notches, step, stateOf } = require('../game/route');
+const { wrapPoint, wrapDelta, sweep } = require('../game/geometry');
+const {
+  UNIT, headingIndex, headingAngle, notches, step, stateOf,
+  createRoute, solveRoute, routeTicks, pressAt, octile
+} = require('../game/route');
 
 const cfg = buildRoomConfig('medium', { roundTime: 120 });
 const cell = cfg.segmentSize;
@@ -56,4 +59,91 @@ test('step repite el paso del servidor, también al cruzar portales', () => {
     assert.equal(s.y, head.y, `paso ${n}`);
     assert.equal(s.h, headingIndex(snake.heading), `paso ${n}`);
   }
+});
+
+// Caminos: el alcance de comer del servidor (index.js)
+const R = cell * 0.85;
+
+// El primer paso cuyo tramo toca el objetivo siguiendo el camino, como el servidor, o Infinity
+function touchTick(start, route, tx, ty, reach, config, limit = 120) {
+  const s = { ...start };
+  for (let k = 0; k < limit; k++) {
+    const press = pressAt(route, k);
+    if (press >= 0) s.t = press;
+    const fx = s.x;
+    const fy = s.y;
+    step(s, config);
+    // El tramo es lo que avanzó la cabeza, como en index.js (antes de envolver por el portal)
+    const vx = wrapDelta(s.x - fx, config.canvasWidth);
+    const vy = wrapDelta(s.y - fy, config.canvasHeight);
+    const c = sweep(fx, fy, vx, vy, tx, ty, config.canvasWidth, config.canvasHeight);
+    if (c.d2 < reach * reach) return k + 1;
+  }
+  return Infinity;
+}
+
+test('derecho adelante: sin pulsaciones', () => {
+  const r = solveRoute({ x: 120, y: 120, h: 0, t: 0 }, 240, 120, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  assert.equal(r.count, 0);
+  assert.equal(r.ticks, 10);
+});
+
+test('fuera de la línea: dos tramos, y si empatan sigue derecho primero', () => {
+  const start = { x: 120, y: 120, h: 0, t: 0 };
+  const r = solveRoute(start, 240, 180, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  assert.equal(r.count, 1);
+  assert.equal(r.h[0], 1);   // ↘ cuando la comida le queda en la diagonal
+  assert.equal(touchTick(start, r, 240, 180, R, cfg), r.ticks);
+});
+
+test('detrás: una vuelta en U', () => {
+  const r = solveRoute({ x: 120, y: 120, h: 0, t: 0 }, 24, 120, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  assert.ok(r.ticks > 8 && r.ticks < 16, String(r.ticks));
+});
+
+test('pegada al costado, dentro del radio de giro: llega igual', () => {
+  const r = solveRoute({ x: 120, y: 120, h: 0, t: 0 }, 132, 138, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  assert.ok(r && r.ticks <= 12, String(r && r.ticks));
+});
+
+test('por el portal', () => {
+  const r = solveRoute({ x: 24, y: 120, h: 4, t: 4 }, cfg.canvasWidth - 96, 120, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  assert.ok(r.ticks <= 11, String(r.ticks));
+});
+
+test('arranca a mitad de una vuelta en U', () => {
+  const start = { x: 300, y: 200, h: 1, t: 4 };
+  const r = solveRoute(start, 200, 260, R, cfg, { earliest: 0, gap: 3 }, createRoute());
+  assert.equal(touchTick(start, r, 200, 260, R, cfg), r.ticks);
+});
+
+test('respeta earliest y gap', () => {
+  const r = solveRoute({ x: 120, y: 120, h: 0, t: 0 }, 60, 300, R, cfg, { earliest: 3, gap: 5 }, createRoute());
+  assert.ok(r.count >= 1 && r.at[0] >= 3);
+  for (let i = 1; i < r.count; i++) assert.ok(r.at[i] - r.at[i - 1] >= 5);
+});
+
+test('al azar: el camino toca donde dice, y routeTicks no se aleja más de un paso', () => {
+  const rng = seeded(5);
+  let found = 0;
+  for (let n = 0; n < 2000; n++) {
+    const start = { x: Snake.round1(rng() * W), y: Snake.round1(rng() * H), h: Math.floor(rng() * 8), t: Math.floor(rng() * 8) };
+    const tx = Math.floor(rng() * W / cell) * cell;
+    const ty = Math.floor(rng() * H / cell) * cell;
+    const limits = { earliest: Math.floor(rng() * 4), gap: 2 + Math.floor(rng() * 5) };
+    const r = solveRoute(start, tx, ty, R, cfg, limits, createRoute());
+    if (!r) continue;
+    found++;
+    const what = JSON.stringify({ start, tx, ty, limits, r });
+    assert.ok(touchTick(start, r, tx, ty, R, cfg) <= r.ticks, what);
+    assert.ok(Math.abs(routeTicks(start, tx, ty, R, cfg, limits) - r.ticks) <= 1, what);
+    assert.ok(r.count <= 3, what);
+    if (r.count > 0) assert.ok(r.at[0] >= limits.earliest || start.t === r.h[0], what);
+    for (let i = 1; i < r.count; i++) assert.ok(r.at[i] - r.at[i - 1] >= limits.gap, what);
+    const dx = wrapDelta(tx - start.x, W);
+    const dy = wrapDelta(ty - start.y, H);
+    // Hasta `earliest` puede seguir alejándose, y después tiene que volver
+    assert.ok(r.ticks <= octile(dx, dy) / cell + 8 + 2 * limits.earliest, what);
+  }
+  assert.ok(found > 1900, String(found));
 });
