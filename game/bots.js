@@ -36,6 +36,7 @@ const HIT_REACH = 0.7;
 // depth / width: cuántas comidas encadena al planear y entre cuántas elige en cada eslabón
 // foodNoise: cuánto se equivoca al valorar la comida (0 = nada)
 // contest: deja la comida a la que un rival llega antes
+// aggression: cuánto valen disparar y apuntar frente a comer (1 = lo que cortan; más, tira más)
 // aim: gira a propósito para disparar (0 = solo dispara a lo que le queda enfrente)
 // range: hasta qué distancia dispara (px)
 // minShot: ganancia mínima esperada para disparar, en segmentos
@@ -47,22 +48,22 @@ const HIT_REACH = 0.7;
 const SKILLS = {
   easy: {
     thinkEvery: 4, delay: 6, sight: 160, notice: 8, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
-    contest: false, aim: 0, range: 150, minShot: 2, shotPause: 2000, fireChance: 0.2,
+    contest: false, aggression: 1, aim: 0, range: 150, minShot: 2, shotPause: 2000, fireChance: 0.2,
     powers: 0.1, dodge: 0, breakShield: false
   },
   medium: {
     thinkEvery: 2, delay: 4, sight: 200, notice: 6, pressError: 0.8, pressGap: 4, aimError: 1.2, depth: 3, width: 7, foodNoise: 0.2,
-    contest: true, aim: 0.5, range: 380, minShot: 2.5, shotPause: 500, fireChance: 0.8,
+    contest: true, aggression: 1, aim: 0.5, range: 380, minShot: 2.5, shotPause: 500, fireChance: 0.8,
     powers: 1, dodge: 0.4, breakShield: false
   },
   hard: {
     thinkEvery: 2, delay: 3, sight: 260, notice: 4, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
-    contest: true, aim: 0.55, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
+    contest: true, aggression: 1, aim: 0.55, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
     powers: 1, dodge: 0.4, breakShield: false
   },
   extreme: {
     thinkEvery: 1, delay: 2, sight: 340, notice: 2, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
-    contest: true, aim: 0.7, range: 900, minShot: 2.5, shotPause: 400, fireChance: 1,
+    contest: true, aggression: 1, aim: 0.7, range: 900, minShot: 2.5, shotPause: 400, fireChance: 1,
     powers: 1, dodge: 1, breakShield: true
   }
 };
@@ -96,6 +97,11 @@ const MAX_THREATS = 4;          // tiros que considera al esquivar: los más cer
 // competidor de la partida; quedar fuera es lo peor que puede pasar
 const KILL_VALUE = 8;
 const DEATH_COST = 20;
+// Rematar: un rival al que le faltan hasta FINISH_HITS impactos para quedar fuera vale parte de
+// KILL_VALUE, más cuantos menos falten (todo, si falta uno). Concentra el fuego en el golpeado.
+const FINISH_HITS = 4;
+// Pegarle al que va primero (el más largo) vale este factor más
+const LEADER_BONUS = 1.5;
 // Si mi cuerpo está en la línea más allá del blanco (la cola que todavía no cruzó un portal queda
 // adelante, en la misma fila), un tiro que le erra me da a mí: probabilidad de que eso pase
 const MISS_RISK = 0.5;
@@ -786,7 +792,12 @@ function segmentsLost(length, cfg) {
 
 // Si un impacto la deja fuera (contando lo que ya comió y todavía no creció)
 function wouldEliminate(snake, cfg) {
-  return snake.segments.length + snake.scoreLeftToGrow <= cfg.hitDamage;
+  return hitsToEliminate(snake, cfg) <= 1;
+}
+
+// Impactos que le faltan para quedar fuera
+function hitsToEliminate(snake, cfg) {
+  return Math.ceil((snake.segments.length + snake.scoreLeftToGrow) / cfg.hitDamage);
 }
 
 // Cuánto valen los segmentos que pierde un rival: lo que baja él, lo que puedo comer de los restos
@@ -794,8 +805,12 @@ function wouldEliminate(snake, cfg) {
 function cutValue(me, rival, lost, at, world, ctx) {
   const mine = me.segments.length + me.scoreLeftToGrow;
   const theirs = rival.segments.length + rival.scoreLeftToGrow;
-  const threat = theirs >= mine * 0.75 ? 1 : 0.45;
-  const hurt = ctx.rivals.length === 1 ? 1 : 0.3 + 0.5 * threat;
+  const hits = hitsToEliminate(rival, world.config);
+  const finish = hits <= FINISH_HITS ? KILL_VALUE * (FINISH_HITS - hits + 1) / FINISH_HITS : 0;
+  // Un rival corto amenaza menos, salvo que se lo pueda rematar
+  const threat = finish || theirs >= mine * 0.75 ? 1 : 0.45;
+  let hurt = ctx.rivals.length === 1 ? 1 : 0.3 + 0.5 * threat;
+  if (rival === ctx.leader) hurt *= LEADER_BONUS;
   let collect = 0;
   if (ctx.ticksLeft > 25) {
     const d = distance(me.segments[0], at, world.config);
@@ -805,7 +820,7 @@ function cutValue(me, rival, lost, at, world, ctx) {
     }
     if (d > 260) collect *= 0.6;
   }
-  return lost * (hurt + collect) + (wouldEliminate(rival, world.config) ? KILL_VALUE : 0);
+  return lost * (hurt + collect) + finish;
 }
 
 function distance(a, b, cfg) {
@@ -894,6 +909,14 @@ function fightCtx(brain, me, world) {
   ctx.wait = 0;
   ctx.ahead = brain.ahead;
   ctx.boxes = brain.boxes;
+  // El que va primero, si no soy yo
+  let leader = null;
+  let most = me.segments.length + me.scoreLeftToGrow;
+  for (const rival of ctx.rivals) {
+    const length = rival.segments.length + rival.scoreLeftToGrow;
+    if (length > most) { most = length; leader = rival; }
+  }
+  ctx.leader = leader;
   const s = brain.aimState;
   for (const rival of ctx.rivals) {
     let points = brain.ahead.get(rival.id);
@@ -965,7 +988,8 @@ function fight(brain, me, world) {
   const self = predictSelf(brain, me, cfg, skill.delay, brain.self);
 
   ctx.wait = skill.delay;
-  const value = shotValue(me, self, shotDirections(me, self.h, cfg), world, ctx, skill) - 1;
+  const aggression = skill.aggression === undefined ? 1 : skill.aggression;
+  const value = shotValue(me, self, shotDirections(me, self.h, cfg), world, ctx, skill) * aggression - 1;
   if (value >= skill.minShot) {
     if (rng() < skill.fireChance) brain.fireAt = startAt + aimSlip(brain);
     return;
@@ -977,6 +1001,7 @@ function fight(brain, me, world) {
 // demora la comida (a la ida y a la vuelta), aprieta y programa el disparo para cuando quede en línea.
 function aim(brain, me, world, ctx, self, startAt) {
   const { skill } = brain;
+  const aggression = skill.aggression === undefined ? 1 : skill.aggression;
   const cfg = world.config;
   const e = Math.max(startAt, lastPressAtBefore(brain, startAt) + skill.pressGap);
   const s = brain.aimState;
@@ -998,7 +1023,7 @@ function aim(brain, me, world, ctx, self, startAt) {
     while (s.h !== h) { step(s, cfg); turn++; }
     const fireTick = e + turn;
     ctx.wait = fireTick - brain.tick;
-    const v = shotValue(me, s, shotDirections(me, h, cfg), world, ctx, skill) - 1;
+    const v = shotValue(me, s, shotDirections(me, h, cfg), world, ctx, skill) * aggression - 1;
     if (v <= 0) continue;
     const value = v * keep * Math.pow(DISCOUNT, fireTick - brain.tick);
     if (value > bestValue) {

@@ -221,6 +221,27 @@ test('si acaba de apretar, no esquiva antes de pressGap', () => {
   for (const d of dodges) assert.ok(d.tick >= pressedAt + SKILLS.extreme.pressGap, JSON.stringify(brain.log));
 });
 
+test('prefiere al rival que puede rematar en pocos impactos', () => {
+  // Corto (6: dos impactos) arriba y largo (30) abajo, los dos hacia la izquierda, a la misma distancia
+  const me = snake('a', 300, 216, 20);
+  const aimAt = (a, b) => {
+    const { presses } = decisions('extreme', me, world([me, a, b]), 10);
+    const aim = presses.find(p => p.why === 'aim');
+    return aim ? aim.h : null;
+  };
+  assert.equal(aimAt(snake('b', 420, 150, 6, Math.PI), snake('c', 420, 282, 30, Math.PI)), 7);
+  assert.equal(aimAt(snake('b', 420, 282, 6, Math.PI), snake('c', 420, 150, 30, Math.PI)), 1);
+});
+
+test('con más agresividad, tira donde antes no', () => {
+  const me = snake('a', 120, 200, 6);
+  const rival = snake('b', 300, 150, 20, -Math.PI / 2);
+  const calm = { ...SKILLS.extreme, minShot: 6, aggression: 1 };
+  const eager = { ...SKILLS.extreme, minShot: 6, aggression: 3 };
+  assert.equal(decisions(calm, me, world([me, rival]), 8).fireTick, Infinity);
+  assert.ok(decisions(eager, me, world([me, rival]), 8).fireTick < Infinity);
+});
+
 test('solo pide los ocho rumbos y nunca aprieta antes de pressGap', () => {
   for (const level of Object.keys(SKILLS)) {
     const foods = Array.from({ length: 20 }, (_, i) => ({ x: (i * 157) % 760, y: (i * 89) % 420, score: 1 }));
