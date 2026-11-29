@@ -126,6 +126,77 @@ test('predice el segmento que toca un disparo contra una serpiente que sigue der
   assert.ok(exact / hits > 0.95, `acertó ${exact} de ${hits}`);
 });
 
+// Corre n pasos del bot sobre un mundo quieto -> { fireTick, presses }, con los pasos contados desde 1
+function decisions(levelOrSkill, me, w, n) {
+  const brain = typeof levelOrSkill === 'string'
+    ? createBrain(levelOrSkill, seeded(1))
+    : createBrain('extreme', seeded(1), levelOrSkill);
+  brain.log = [];
+  const t0 = brain.tick;
+  let fireTick = Infinity;
+  for (let k = 1; k <= n; k++) if (stepBot(brain, me, w).fire && fireTick === Infinity) fireTick = k;
+  return { fireTick, presses: brain.log.map(p => ({ ...p, tick: p.tick - t0 })), brain };
+}
+
+test('dispara a un rival que le cruza la línea', () => {
+  const me = snake('a', 120, 200, 6);
+  const rival = snake('b', 300, 150, 20, -Math.PI / 2);   // sube: su cuerpo cruza la línea de tiro
+  const { fireTick } = decisions('extreme', me, world([me, rival]), 8);
+  assert.ok(fireTick <= SKILLS.extreme.delay + 2, String(fireTick));
+});
+
+test('no dispara si no hay a quién, si no lo vale o si no puede', () => {
+  const me = snake('a', 120, 200, 6);
+  const far = snake('b', 300, 400, 20, 0);
+  assert.equal(decisions({ ...SKILLS.extreme, aim: 0 }, me, world([me, far]), 8).fireTick, Infinity);
+
+  const shielded = snake('b', 300, 182, 4, -Math.PI / 2);
+  shielded.addEffect('immunity', 5000, 1000000);
+  assert.equal(decisions('extreme', me, world([me, shielded]), 8).fireTick, Infinity);
+
+  const single = snake('c', 120, 200, 1);
+  const target = snake('b', 300, 150, 20, -Math.PI / 2);
+  assert.equal(decisions('extreme', single, world([single, target]), 8).fireTick, Infinity);
+
+  me.lastShotAt = 1000000 - 50;   // dentro de la pausa entre tiros
+  assert.equal(decisions('extreme', me, world([me, target]), 8).fireTick, Infinity);
+});
+
+test('apunta girando: aprieta el rumbo del rival y dispara cuando queda en línea', () => {
+  const me = snake('a', 300, 200, 8);
+  const rival = snake('b', 250, 320, 14, Math.PI);   // va a la izquierda; su cuerpo, de x = 250 a 406
+  const { presses, fireTick } = decisions('extreme', me, world([me, rival]), 14);
+  const aim = presses.find(p => p.why === 'aim');
+  assert.ok(aim && aim.h === 2, JSON.stringify(presses));
+  assert.ok(fireTick >= aim.tick + 2 && fireTick < Infinity, `apretó en ${aim.tick}, disparó en ${fireTick}`);
+});
+
+test('no gira para apuntar para el otro lado justo después de doblar', () => {
+  // Como 'apunta girando', pero acaba de doblar a la izquierda: apuntar pide doblar a la derecha
+  const me = snake('a', 300, 200, 8);
+  const rival = snake('b', 250, 320, 14, Math.PI);
+  const brain = createBrain('extreme', seeded(1));
+  brain.log = [];
+  brain.turnSign = -1;
+  brain.turnEndAt = brain.tick + 3;
+  // Mientras apuntar sea volver enseguida (la flecha caería a menos de 4 pasos del fin del giro)
+  for (let n = 0; n < 2; n++) stepBot(brain, me, world([me, rival]));
+  const aimed = [...brain.log, ...brain.presses].filter(p => p.why === 'aim');
+  assert.deepEqual(aimed, []);
+});
+
+test('entre uno que puede eliminar y uno largo, igual de a mano, apunta al que elimina', () => {
+  // Los dos vienen hacia la izquierda, uno arriba y otro abajo de su línea, a la misma distancia
+  const me = snake('a', 300, 216, 8);
+  const aimAt = (short, long) => {
+    const { presses } = decisions('extreme', me, world([me, short, long]), 10);
+    const aim = presses.find(p => p.why === 'aim');
+    return aim ? aim.h : null;
+  };
+  assert.equal(aimAt(snake('b', 420, 150, 3, Math.PI), snake('c', 420, 282, 20, Math.PI)), 7);
+  assert.equal(aimAt(snake('b', 420, 282, 3, Math.PI), snake('c', 420, 150, 20, Math.PI)), 1);
+});
+
 test('solo pide los ocho rumbos y nunca aprieta antes de pressGap', () => {
   for (const level of Object.keys(SKILLS)) {
     const foods = Array.from({ length: 20 }, (_, i) => ({ x: (i * 157) % 760, y: (i * 89) % 420, score: 1 }));
