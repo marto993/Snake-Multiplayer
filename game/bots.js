@@ -1,25 +1,34 @@
 /*
- * Bots: deciden hacia dónde girar y cuándo disparar, una vez por paso del servidor, con lo mismo
- * que ve un jugador en pantalla (posiciones, rumbos y efectos; no el rumbo que pidió cada rival).
- * Juegan con las mismas reglas: el giro máximo, la pausa entre tiros y el costo de disparar los
- * sigue aplicando el servidor. Lo que cambia entre niveles es la reacción, la puntería y cuánto
- * piensan (SKILLS).
+ * Bots: juegan como una persona con flechas (docs/GAMEPLAY_SPEC.md, etapa 6). Tienen dos capas:
+ * - qué quieren: qué comida, a quién tirarle, qué esquivar, con lo mismo que ve un jugador en
+ *   pantalla (posiciones, rumbos y efectos; no el rumbo que pidió cada rival);
+ * - cómo aprietan: un plan de teclas. Planean un camino de tramos rectos desde donde va a estar su
+ *   cabeza cuando el plan empiece a correr (game/route.js), aprietan cada flecha con su error de
+ *   tiempo y no aprietan dos flechas más seguido que lo que da un dedo (pressGap).
+ * No vuelven a decidir en cada paso: lo hacen cuando pasa algo (desaparece su objetivo, erran el
+ * contacto, aparece algo mejor). Juegan con las mismas reglas: el giro, la pausa entre tiros y el
+ * costo de disparar los sigue aplicando el servidor.
  * No modifica el mundo: el game loop aplica la decisión. Lo único que cambia es la memoria del bot.
  */
 'use strict';
 
-const { wrapDelta, wrapPoint } = require('./geometry');
+const { wrapDelta } = require('./geometry');
 const { fanDirections } = require('./projectiles');
+const {
+  headingAngle, headingIndex, notches, step, stateOf, createRoute, solveRoute, routeTicks, octile
+} = require('./route');
 
-const TAU = Math.PI * 2;
 // Alcances del servidor (index.js), en celdas: los bots cuentan con los mismos
 const EAT_REACH = 0.85;
 const PICKUP_REACH = 0.9;
 const HIT_REACH = 0.7;
 
-// thinkEvery / delay: cada cuántos pasos decide y cuántos tarda en aplicarlo. Es la reacción: un
-//   paso son 60 a 70 ms, y una persona tarda unos 250 ms.
-// aimError / steerError: error de puntería y de rumbo, en grados (desvío típico)
+// delay: pasos que tarda en reaccionar a lo que pasa afuera (un paso son 60 a 70 ms; una persona
+//   tarda unos 250 ms)
+// thinkEvery: cada cuántos pasos revisa si pasó algo que lo obligue a decidir
+// pressError: desvío típico del momento en que aprieta cada flecha, en pasos
+// pressGap: pausa mínima entre dos flechas, en pasos (el límite de un dedo; no cuenta para disparar)
+// aimError: desvío típico del momento en que dispara, en pasos
 // depth / width: cuántas comidas encadena al planear y entre cuántas elige en cada eslabón
 // foodNoise: cuánto se equivoca al valorar la comida (0 = nada)
 // contest: deja la comida a la que un rival llega antes
@@ -31,38 +40,36 @@ const HIT_REACH = 0.7;
 // powers: cuánto le interesan los consumibles
 // dodge: probabilidad de esquivar un disparo que ve venir
 // breakShield: gasta un disparo en romper un escudo si el corte siguiente lo vale
-//
-// El extremo no reacciona al instante ni tira sin pausa: con la eliminación, reacción 0, puntería
-// perfecta y 5 tiros por segundo dejaban fuera a un difícil a los 4 s. Así le sigue ganando casi
-// siempre, pero en unos 35 s (docs/GAMEPLAY_SPEC.md, etapa 5).
 const SKILLS = {
   easy: {
-    thinkEvery: 4, delay: 6, aimError: 14, steerError: 22, depth: 1, width: 6, foodNoise: 0.9,
+    thinkEvery: 4, delay: 6, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
     contest: false, aim: 0, range: 150, minShot: 2, shotPause: 2000, fireChance: 0.2,
     powers: 0.1, dodge: 0, breakShield: false
   },
   medium: {
-    thinkEvery: 2, delay: 4, aimError: 6, steerError: 8, depth: 2, width: 6, foodNoise: 0.35,
+    thinkEvery: 2, delay: 4, pressError: 1, pressGap: 5, aimError: 1.2, depth: 2, width: 6, foodNoise: 0.35,
     contest: false, aim: 0.25, range: 260, minShot: 3, shotPause: 800, fireChance: 0.6,
     powers: 0.7, dodge: 0.15, breakShield: false
   },
   hard: {
-    thinkEvery: 2, delay: 3, aimError: 3.5, steerError: 3, depth: 3, width: 7, foodNoise: 0.15,
+    thinkEvery: 2, delay: 3, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
     contest: true, aim: 0.55, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
     powers: 1, dodge: 0.4, breakShield: false
   },
   extreme: {
-    thinkEvery: 1, delay: 2, aimError: 1.5, steerError: 0, depth: 4, width: 8, foodNoise: 0,
+    thinkEvery: 1, delay: 2, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
     contest: true, aim: 1, range: 900, minShot: 0.8, shotPause: 800, fireChance: 1,
     powers: 1, dodge: 1, breakShield: true
   }
 };
 
 const DEFAULT_LEVEL = 'medium';
-const DISCOUNT = 0.965;       // por paso: un punto a 20 pasos (1,3 s) vale la mitad que uno ya
-const PLAN_TICKS = 3;         // el plan de comida se rehace cada tantos pasos (o si el objetivo ya no está)
-const LOOK_AHEAD = 10;        // pasos hacia adelante al esquivar y al adelantar una cabeza
-const MAX_REACH_STEPS = 90;   // tope al simular el camino a una comida
+const DISCOUNT = 0.965;         // por paso: un punto a 20 pasos (1,3 s) vale la mitad que uno ya
+const PLAN_TICKS = 8;           // cada cuántos pasos revisa si hay una comida claramente mejor
+const SWITCH_MARGIN = 1.3;      // cuánto más tiene que valer otra comida para cambiar de objetivo
+const MISS_SLACK = 1;           // pasos de gracia después del contacto planeado antes de corregir
+const MAX_FIXES = 2;            // correcciones seguidas a un mismo objetivo antes de abandonarlo
+const MAX_FOOD_CANDIDATES = 12; // comidas que pasan del prefiltro al cálculo de caminos
 // Eliminación (docs/GAMEPLAY_SPEC.md, etapa 5), en segmentos: dejar fuera a un rival saca a un
 // competidor de la partida; quedar fuera es lo peor que puede pasar
 const KILL_VALUE = 8;
@@ -96,116 +103,329 @@ function botName(taken, rng = Math.random) {
   }
 }
 
-// Memoria de un bot: se crea de nuevo al empezar cada partida
-function createBrain(level, rng = Math.random) {
+// Memoria de un bot: se crea de nuevo al empezar cada partida. skill: los valores de un nivel de
+// SKILLS u otros con los mismos campos (los imitadores de tools/bot-duel.js)
+function createBrain(level, rng = Math.random, skill = SKILLS[botLevel(level)]) {
   return {
     level: botLevel(level),
-    skill: SKILLS[botLevel(level)],
+    skill,
     rng,
-    tick: Math.floor(rng() * 4),  // desfasa a los bots de un mismo nivel
-    queue: [],                    // decisiones que esperan su tiempo de reacción
+    tick: Math.floor(rng() * PLAN_TICKS),  // desfasa las revisiones de los bots de una sala
+    presses: [],                  // flechas programadas: { at, h, why }, por paso del bot
+    lastDoneAt: -Infinity,        // paso de la última flecha apretada
+    fireAt: Infinity,             // paso del disparo programado
+    goal: null,                   // { item, x, y, reach, value, contactAt, fixes }
+    reviewAt: 0,
+    skipItem: null,               // objetivo abandonado tras errarlo varias veces
+    skipUntil: 0,
     lastShotAt: -Infinity,
     seenShots: new Map(),         // disparo -> si decidió esquivarlo
-    plan: null,                   // comida hacia la que va: { target, value, until }
     foodBias: new Map(),          // comida -> error con que la valora (no cambia en cada paso)
-    foodBiasUntil: 0
+    foodBiasUntil: 0,
+    log: null,                    // si es un arreglo, cada flecha apretada agrega { tick, h, why }
+    // Objetos de trabajo, para no crear memoria en cada paso
+    decision: { angle: null, fire: false },
+    self: { x: 0, y: 0, h: 0, t: 0 },
+    route: createRoute(),
+    limits: { earliest: 0, gap: 1 }
   };
 }
 
-// Un paso del bot -> { angle, fire }. angle: rumbo a pedir, o null si sigue igual.
+// Un paso del bot -> { angle, fire }. angle: rumbo a pedir (uno de los ocho), o null si sigue igual.
+// Lo que devuelve en el paso T lo aplica el servidor al movimiento de ese mismo paso.
 // world: { players, foods, consumables, projectiles, config, now, timeLeft }
 function stepBot(brain, me, world) {
-  const { skill } = brain;
   brain.tick++;
-  if (brain.tick % skill.thinkEvery === 0) {
-    const decision = decide(brain, me, world);
-    decision.at = brain.tick + skill.delay;
-    brain.queue.push(decision);
-  }
-  let angle = null;
-  let fire = false;
-  while (brain.queue.length && brain.queue[0].at <= brain.tick) {
-    const due = brain.queue.shift();
-    angle = due.angle;
-    fire = fire || due.fire;
-  }
-  // El tiro se decidió `delay` pasos atrás y la serpiente siguió girando: si ahora su cuerpo está en
-  // la línea, se lo aguanta (con daño fijo, tirarse encima es de lo que más segmentos le costaba)
-  if (fire && ownBodyInLine(me, world)) fire = false;
-  return { angle, fire };
-}
+  const decision = brain.decision;
+  decision.angle = null;
+  decision.fire = false;
+  if (!me.segments || me.segments.length === 0) return decision;
+  if (brain.tick % brain.skill.thinkEvery === 0) think(brain, me, world);
 
-// Si el disparo que saldría ahora, en el rumbo de la cabeza (o alguno del abanico), toca el propio cuerpo
-function ownBodyInLine(me, world) {
-  const { config: cfg, now } = world;
-  const cell = cfg.segmentSize;
-  const head = me.segments[0];
-  const ctx = { speed: cfg.projectileCells * cell, radius: cell * HIT_REACH };
-  const directions = me.fanShots > 0 ? fanDirections(me.direction, cfg.fanDegrees) : [me.direction];
-  return directions.some(d => rayHit(makeRay(head.x + d.x * cell, head.y + d.y * cell, d, cfg), me.segments, [], ctx));
+  const presses = brain.presses;
+  while (presses.length && presses[0].at <= brain.tick) {
+    const press = presses.shift();
+    decision.angle = headingAngle(press.h);
+    brain.lastDoneAt = brain.tick;
+    if (brain.log) brain.log.push({ tick: brain.tick, h: press.h, why: press.why });
+  }
+  return decision;
 }
 
 // ---------------------------------------------------------------------------
-// Geometría y movimiento
+// Plan de teclas
 // ---------------------------------------------------------------------------
 
-function normalize(a) {
-  a %= TAU;
-  if (a <= -Math.PI) a += TAU;
-  else if (a > Math.PI) a -= TAU;
-  return a;
+// Paso de la última flecha, apretada o programada
+function lastPressAt(brain) {
+  const presses = brain.presses;
+  return presses.length ? presses[presses.length - 1].at : brain.lastDoneAt;
 }
+
+// El estado propio { x, y, h, t } dentro de `ticks` pasos, con las flechas ya programadas. En el
+// paso actual también corre la que se ejecuta en este mismo paso.
+function predictSelf(brain, me, cfg, ticks, out) {
+  stateOf(me, out);
+  const presses = brain.presses;
+  let i = 0;
+  for (let k = 0; k < ticks; k++) {
+    const tick = brain.tick + k;
+    while (i < presses.length && presses[i].at <= tick) out.t = presses[i++].h;
+    step(out, cfg);
+  }
+  return out;
+}
+
+// Borra las flechas que todavía no corrieron desde el paso `from`: el plan nuevo las reemplaza
+function dropFrom(brain, from) {
+  const presses = brain.presses;
+  while (presses.length && presses[presses.length - 1].at >= from) presses.pop();
+}
+
+// Programa las flechas de un camino que empieza a correr en startAt. Cada una con su error de
+// tiempo; la primera nunca antes de startAt y ninguna antes de la pausa entre flechas.
+// -> cuántos pasos se atrasó la última respecto de lo planeado (0 si se adelantó o no hay)
+function schedule(brain, startAt, route, why) {
+  const { skill, rng } = brain;
+  let prev = lastPressAt(brain);
+  let late = 0;
+  for (let i = 0; i < route.count; i++) {
+    const planned = startAt + route.at[i];
+    let at = planned + (skill.pressError ? Math.round(gaussian(rng) * skill.pressError) : 0);
+    if (at < startAt) at = startAt;
+    if (at < prev + skill.pressGap) at = prev + skill.pressGap;
+    brain.presses.push({ at, h: route.h[i], why });
+    prev = at;
+    late = Math.max(0, at - planned);
+  }
+  return late;
+}
+
+// ---------------------------------------------------------------------------
+// Decisión
+// ---------------------------------------------------------------------------
+
+function stillThere(world, item) {
+  return world.foods.includes(item) || world.consumables.includes(item);
+}
+
+// Revisa los disparadores y, si alguno salta, planea de nuevo
+function think(brain, me, world) {
+  const goal = brain.goal;
+  let why = null;
+  if (goal && !stillThere(world, goal.item)) {
+    brain.goal = null;
+    why = 'route';
+  } else if (goal && brain.tick > goal.contactAt + MISS_SLACK) {
+    if (goal.fixes >= MAX_FIXES) {
+      // La erró varias veces: la deja un rato, como quien se cansa de rodearla
+      brain.skipItem = goal.item;
+      brain.skipUntil = brain.tick + PLAN_TICKS * 2;
+      brain.goal = null;
+      why = 'route';
+    } else {
+      why = 'fix';
+    }
+  } else if (!goal) {
+    why = 'route';
+  } else if (brain.tick >= brain.reviewAt) {
+    why = 'review';
+  }
+  if (why) plan(brain, me, world, why);
+}
+
+function makeCtx(me, world) {
+  const tickMs = world.config.gameSpeed;
+  return {
+    rivals: world.players.filter(p => p.id !== me.id && !p.gameover && p.segments && p.segments.length),
+    tickMs,
+    ticksLeft: Math.max(0, world.timeLeft * 1000 / tickMs)
+  };
+}
+
+// Elige objetivo (o lo mantiene) y programa las flechas para llegar
+function plan(brain, me, world, why) {
+  const { skill } = brain;
+  const cfg = world.config;
+  const startAt = brain.tick + skill.delay;
+  brain.reviewAt = brain.tick + PLAN_TICKS;
+
+  // Lo programado antes de startAt sigue en pie; el plan nuevo arranca desde ahí
+  const self = predictSelf(brain, me, cfg, skill.delay, brain.self);
+  const limits = brain.limits;
+  limits.gap = skill.pressGap;
+  limits.earliest = Math.max(0, lastPressAtBefore(brain, startAt) + skill.pressGap - startAt);
+
+  let goal = brain.goal;
+  if (why === 'fix') {
+    goal.fixes++;
+  } else {
+    const ctx = makeCtx(me, world);
+    const targets = listTargets(brain, me, world, ctx, self);
+    const best = planFood(self, targets, skill, cfg);
+    if (why === 'review' && goal) {
+      const current = targets.find(t => t.item === goal.item);
+      if (current && (!best || best.target.item === goal.item ||
+          best.value <= planFood(self, targets, skill, cfg, current).value * SWITCH_MARGIN)) {
+        return;
+      }
+    }
+    if (!best) {
+      brain.goal = null;
+      return;
+    }
+    const t = best.target;
+    goal = { item: t.item, x: t.x, y: t.y, reach: t.reach, value: best.value, contactAt: Infinity, fixes: 0 };
+    why = 'route';
+  }
+
+  const route = solveRoute(self, goal.x, goal.y, goal.reach, cfg, limits, brain.route);
+  if (!route) {
+    brain.goal = null;
+    return;
+  }
+  dropFrom(brain, startAt);
+  const late = schedule(brain, startAt, route, why);
+  goal.contactAt = startAt + route.ticks + late;
+  brain.goal = goal;
+}
+
+// Paso de la última flecha que queda antes de `at` (las de `at` en adelante las reemplaza el plan)
+function lastPressAtBefore(brain, at) {
+  const presses = brain.presses;
+  for (let i = presses.length - 1; i >= 0; i--) if (presses[i].at < at) return presses[i].at;
+  return brain.lastDoneAt;
+}
+
+// ---------------------------------------------------------------------------
+// Comida
+// ---------------------------------------------------------------------------
 
 function gaussian(rng) {
   return (rng() + rng() + rng() + rng() - 2) * 1.7;
 }
 
-function rad(degrees) {
-  return degrees * Math.PI / 180;
+// Lo que se puede comer o tomar, con su valor, los pasos que faltan para llegar (desde ahora) y el
+// rumbo con que llega. self: el estado propio cuando el plan empiece a correr.
+function listTargets(brain, me, world, ctx, self) {
+  const { skill, rng } = brain;
+  const { config: cfg, now } = world;
+  const cell = cfg.segmentSize;
+  const w = cfg.canvasWidth;
+  const h = cfg.canvasHeight;
+  const bigMouth = me.hasEffect('bigMouth', now);
+  const reach = cell * (bigMouth ? cfg.bigMouthReach : EAT_REACH);
+  const pending = me.scoreLeftToGrow;
+  const skip = brain.tick < brain.skipUntil ? brain.skipItem : null;
+
+  if (now > brain.foodBiasUntil) {
+    brain.foodBias.clear();
+    brain.foodBiasUntil = now + 2500;
+  }
+  const bias = item => {
+    if (!skill.foodNoise) return 1;
+    const key = item.x + ',' + item.y;
+    let b = brain.foodBias.get(key);
+    if (b === undefined) {
+      b = Math.max(0.05, 1 + gaussian(rng) * skill.foodNoise);
+      brain.foodBias.set(key, b);
+    }
+    return b;
+  };
+
+  // Prefiltro: por la distancia en ocho rumbos, sin buscar caminos
+  const candidates = [];
+  const consider = (item, value, itemReach) => {
+    if (value <= 0 || item === skip) return;
+    const est = octile(wrapDelta(item.x - self.x, w), wrapDelta(item.y - self.y, h)) / cell;
+    candidates.push({ item, value, reach: itemReach, rate: value * Math.pow(DISCOUNT, est) });
+  };
+  for (const food of world.foods) {
+    // Lo comido crece de a un segmento por paso: cerca del final no todo llega a contar
+    const usable = Math.min(food.score, ctx.ticksLeft - pending);
+    if (usable > 0) consider(food, usable * bias(food), reach);
+  }
+  if (skill.powers > 0 && ctx.ticksLeft > 40) {
+    const canBeHurt = ctx.rivals.some(r => r.segments.length >= 2);
+    for (const item of world.consumables) {
+      const active = item.type === 'fan' ? me.fanShots > 1 : me.hasEffect(item.type, now + 1500);
+      let value = 0;
+      // Con pocos segmentos, el escudo es lo que separa de quedar fuera
+      if (item.type === 'immunity') value = canBeHurt ? 2 + me.segments.length * 0.12 + (wouldEliminate(me, cfg) ? 4 : 0) : 0;
+      else if (item.type === 'bigMouth') value = 6;
+      else if (item.type === 'fan') value = canBeHurt ? 2 + longest(ctx.rivals) * 0.1 : 0;
+      if (active) value *= 0.25;
+      consider(item, value * skill.powers * bias(item), cell * PICKUP_REACH);
+    }
+  }
+  candidates.sort((a, b) => b.rate - a.rate);
+  if (candidates.length > MAX_FOOD_CANDIDATES) candidates.length = MAX_FOOD_CANDIDATES;
+
+  const targets = [];
+  const route = brain.route;
+  for (const c of candidates) {
+    const ticks = routeTicks(self, c.item.x, c.item.y, c.reach, cfg, brain.limits, route);
+    if (ticks === Infinity) continue;
+    const steps = skill.delay + ticks;
+    if (c.item.expiresAt && now + steps * ctx.tickMs > c.item.expiresAt) continue;
+    let value = c.value;
+    if (skill.contest) {
+      for (const rival of ctx.rivals) {
+        const theirs = distance(rival.segments[0], c.item, cfg) / cell;
+        if (theirs + 1.5 < steps) { value *= 0.35; break; }
+      }
+    }
+    const arrive = route.count ? route.h[route.count - 1] : self.t;
+    targets.push({ item: c.item, x: c.item.x, y: c.item.y, value, steps, reach: c.reach, arrive });
+  }
+  return targets;
 }
 
-// Pasos que tarda en tocar un punto girando hacia él con el giro máximo (Infinity si no llega: un
-// punto dentro del círculo de giro obliga a dar vueltas)
-function stepsToReach(me, cfg, tx, ty, reach) {
-  const { segmentSize: cell, canvasWidth: w, canvasHeight: h } = cfg;
-  const r2 = reach * reach;
-  let dx = wrapDelta(tx - me.segments[0].x, w);
-  let dy = wrapDelta(ty - me.segments[0].y, h);
-  let heading = me.heading;
-  const limit = Math.min(MAX_REACH_STEPS, Math.ceil(Math.hypot(dx, dy) / cell) + 14);
-  for (let step = 1; step <= limit; step++) {
-    const delta = normalize(Math.atan2(dy, dx) - heading);
-    heading += Math.abs(delta) <= me.turnRate ? delta : Math.sign(delta) * me.turnRate;
-    const vx = Math.cos(heading) * cell;
-    const vy = Math.sin(heading) * cell;
-    // Contacto en el tramo, como touchedAlong
-    let t = (dx * vx + dy * vy) / (cell * cell);
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const ex = dx - vx * t;
-    const ey = dy - vy * t;
-    if (ex * ex + ey * ey < r2) return step;
-    dx -= vx;
-    dy -= vy;
-  }
-  return Infinity;
+function longest(snakes) {
+  return snakes.reduce((max, s) => Math.max(max, s.segments.length), 0);
 }
 
-// Cabezas futuras de una serpiente que pide `angle`: [posición tras 1 paso, tras 2, ...]
-function futureHeads(snake, angle, steps, cfg) {
+// Cadena de comidas con el mayor valor descontado -> { target, value } de la primera, o null.
+// first: evaluar solo esa como primer eslabón (para comparar el objetivo actual con el mejor).
+function planFood(self, targets, skill, cfg, first = null) {
   const { segmentSize: cell, canvasWidth: w, canvasHeight: h } = cfg;
-  const heads = [];
-  let heading = snake.heading;
-  let { x, y } = snake.segments[0];
-  for (let i = 0; i < steps; i++) {
-    const delta = normalize(angle - heading);
-    heading += Math.abs(delta) <= snake.turnRate ? delta : Math.sign(delta) * snake.turnRate;
-    const p = { x: x + Math.cos(heading) * cell, y: y + Math.sin(heading) * cell, heading };
-    wrapPoint(p, cell, w, h);
-    heads.push(p);
-    x = p.x;
-    y = p.y;
+  if (!targets.length) return null;
+  const rate = t => t.value * Math.pow(DISCOUNT, t.steps);
+  const pool = targets.toSorted((a, b) => rate(b) - rate(a)).slice(0, skill.width * 2);
+
+  // Lo que suma seguir desde `from` (posición y rumbo de llegada) tras `time` pasos
+  const used = new Set();
+  const follow = (from, fromHeading, time, depth) => {
+    if (depth === 0) return 0;
+    const options = [];
+    for (const t of pool) {
+      if (used.has(t)) continue;
+      const dx = wrapDelta(t.x - from.x, w);
+      const dy = wrapDelta(t.y - from.y, h);
+      const heading = headingIndex(Math.atan2(dy, dx));
+      const turn = Math.abs(notches(fromHeading, heading));
+      const steps = Math.max(1, (octile(dx, dy) - t.reach) / cell + turn * 0.45);
+      options.push({ t, heading, time: time + steps, gain: t.value * Math.pow(DISCOUNT, time + steps) });
+    }
+    options.sort((a, b) => b.gain - a.gain);
+    let best = 0;
+    for (const o of options.slice(0, Math.max(2, skill.width - 4))) {
+      used.add(o.t);
+      best = Math.max(best, o.gain + follow(o.t, o.heading, o.time, depth - 1));
+      used.delete(o.t);
+    }
+    return best;
+  };
+
+  let best = null;
+  const firsts = first ? [first] : pool.slice(0, skill.width);
+  for (const t of firsts) {
+    used.add(t);
+    const value = rate(t) + follow(t, t.arrive, t.steps, skill.depth - 1);
+    used.delete(t);
+    if (!best || value > best.value) best = { target: t, value };
   }
-  return heads;
+  return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -265,6 +485,16 @@ function makeRay(x, y, direction, cfg) {
   return { x, y, dx: direction.x, dy: direction.y, length: Math.max(0, length) };
 }
 
+// Si el disparo que saldría ahora, en el rumbo de la cabeza (o alguno del abanico), toca el propio cuerpo
+function ownBodyInLine(me, world) {
+  const { config: cfg } = world;
+  const cell = cfg.segmentSize;
+  const head = me.segments[0];
+  const ctx = { speed: cfg.projectileCells * cell, radius: cell * HIT_REACH };
+  const directions = me.fanShots > 0 ? fanDirections(me.direction, cfg.fanDegrees) : [me.direction];
+  return directions.some(d => rayHit(makeRay(head.x + d.x * cell, head.y + d.y * cell, d, cfg), me.segments, [], ctx));
+}
+
 // Un impacto quita hitDamage segmentos de la cola, toque donde toque
 function segmentsLost(length, cfg) {
   return Math.min(cfg.hitDamage, length);
@@ -298,7 +528,7 @@ function distance(a, b, cfg) {
   return Math.hypot(wrapDelta(a.x - b.x, cfg.canvasWidth), wrapDelta(a.y - b.y, cfg.canvasHeight));
 }
 
-// Ganancia esperada de disparar en `direction` desde `head`, en segmentos (sin descontar el costo)
+// Ganancia esperada de disparar en `directions` desde `head`, en segmentos (sin descontar el costo)
 function shotValue(me, head, directions, world, ctx, skill) {
   const cell = world.config.segmentSize;
   const perRival = new Map();
@@ -338,176 +568,6 @@ function shotValue(me, head, directions, world, ctx, skill) {
   return total - self * 1.5;
 }
 
-// El mejor rumbo para disparar girando unos pasos -> { angle, turns, value } o null
-function bestAim(me, world, ctx, skill) {
-  const { segmentSize: cell } = world.config;
-  const head = me.segments[0];
-  let best = null;
-
-  const consider = (rival, p, k) => {
-    const d0 = Math.hypot(p.x - head.x, p.y - head.y);
-    if (d0 > skill.range || d0 < cell * 1.5) return;
-    let angle = Math.atan2(p.y - head.y, p.x - head.x);
-    const turns = Math.ceil(Math.abs(normalize(angle - me.heading)) / me.turnRate - 1e-9);
-    if (turns > 5) return;
-    let from = head;
-    if (turns > 0) {
-      const heads = futureHeads(me, angle, turns, world.config);
-      from = heads[turns - 1];
-      // Un portal en el medio cambia todo el tiro
-      if (Math.abs(from.x - head.x) > cell * 8 || Math.abs(from.y - head.y) > cell * 8) return;
-      angle = Math.atan2(p.y - from.y, p.x - from.x);
-      if (Math.abs(normalize(angle - from.heading)) > me.turnRate) return;
-    }
-    const d = Math.hypot(p.x - from.x, p.y - from.y) - cell;
-    const steps = Math.max(1, Math.ceil(d / ctx.speed));
-    const index = k + turns + steps - 1;
-    const length = rival.segments.length;
-    if (index < 0 || index >= length) return;
-    const guess = k < 0 ? -k : 0;
-    const sure = guess ? Math.max(0.1, 1 - 0.16 * guess) : 1;
-    let value = cutValue(me, rival, segmentsLost(length, world.config), p, world, ctx) * sure;
-    const arrives = world.now + (turns + steps) * ctx.tickMs;
-    if (rival.hasEffect('immunity', arrives)) value *= skill.breakShield && wouldEliminate(rival, world.config) && arrives >= (world.guardUntil || 0) ? 0.3 : 0;
-    value = (value - 1) * Math.pow(DISCOUNT, turns);
-    if (!best || value > best.value) best = { angle, turns, value };
-  };
-
-  for (const rival of ctx.rivals) {
-    const ahead = ctx.ahead.get(rival.id);
-    for (let j = 0; j < Math.min(6, ahead.length); j++) consider(rival, ahead[j], -(j + 1));
-    // Cualquier segmento quita lo mismo: los primeros uno por uno y del resto, salteado
-    const n = rival.segments.length;
-    for (let k = 0; k < n; k += k < 8 ? 1 : 3) consider(rival, rival.segments[k], k);
-  }
-  return best;
-}
-
-// ---------------------------------------------------------------------------
-// Comida
-// ---------------------------------------------------------------------------
-
-// Lo que se puede comer o tomar, con su valor y los pasos que faltan para llegar
-function listTargets(brain, me, world, ctx) {
-  const { skill, rng } = brain;
-  const { config: cfg, now } = world;
-  const cell = cfg.segmentSize;
-  const bigMouth = me.hasEffect('bigMouth', now);
-  const reach = cell * (bigMouth ? cfg.bigMouthReach : EAT_REACH);
-  const pending = me.scoreLeftToGrow;
-
-  if (now > brain.foodBiasUntil) {
-    brain.foodBias.clear();
-    brain.foodBiasUntil = now + 2500;
-  }
-  const bias = item => {
-    if (!skill.foodNoise) return 1;
-    const key = item.x + ',' + item.y;
-    let b = brain.foodBias.get(key);
-    if (b === undefined) {
-      b = Math.max(0.05, 1 + gaussian(rng) * skill.foodNoise);
-      brain.foodBias.set(key, b);
-    }
-    return b;
-  };
-
-  const targets = [];
-  const add = (item, value, itemReach) => {
-    const steps = stepsToReach(me, cfg, item.x, item.y, itemReach);
-    if (steps === Infinity) return;
-    if (item.expiresAt && now + steps * ctx.tickMs > item.expiresAt) return;
-    if (skill.contest) {
-      for (const rival of ctx.rivals) {
-        const theirs = distance(rival.segments[0], item, cfg) / cell;
-        if (theirs + 1.5 < steps) { value *= 0.35; break; }
-      }
-    }
-    if (value > 0) targets.push({ item, x: item.x, y: item.y, value, steps, reach: itemReach });
-  };
-
-  for (const food of world.foods) {
-    // Lo comido crece de a un segmento por paso: cerca del final no todo llega a contar
-    const usable = Math.min(food.score, ctx.ticksLeft - pending);
-    if (usable > 0) add(food, usable * bias(food), reach);
-  }
-
-  if (skill.powers > 0 && ctx.ticksLeft > 40) {
-    const canBeHurt = ctx.rivals.some(r => r.segments.length >= 2);
-    for (const item of world.consumables) {
-      const active = item.type === 'fan' ? me.fanShots > 1 : me.hasEffect(item.type, now + 1500);
-      let value = 0;
-      // Con pocos segmentos, el escudo es lo que separa de quedar fuera
-      if (item.type === 'immunity') value = canBeHurt ? 2 + me.segments.length * 0.12 + (wouldEliminate(me, cfg) ? 4 : 0) : 0;
-      else if (item.type === 'bigMouth') value = 6;
-      else if (item.type === 'fan') value = canBeHurt ? 2 + longest(ctx.rivals) * 0.1 : 0;
-      if (active) value *= 0.25;
-      add(item, value * skill.powers * bias(item), cell * PICKUP_REACH);
-    }
-  }
-  return targets;
-}
-
-function longest(snakes) {
-  return snakes.reduce((max, s) => Math.max(max, s.segments.length), 0);
-}
-
-// Cadena de comidas con el mayor valor descontado -> { target, value } de la primera, o null
-function planFood(me, targets, skill, cfg) {
-  const { segmentSize: cell, canvasWidth: w, canvasHeight: h } = cfg;
-  if (!targets.length) return null;
-  const rate = t => t.value * Math.pow(DISCOUNT, t.steps);
-  const pool = targets.toSorted((a, b) => rate(b) - rate(a)).slice(0, skill.width * 2);
-
-  // Lo que suma seguir desde `from` (posición y rumbo de llegada) tras `time` pasos
-  const used = new Set();
-  const follow = (from, fromAngle, time, depth) => {
-    if (depth === 0) return 0;
-    const options = [];
-    for (const t of pool) {
-      if (used.has(t)) continue;
-      const dx = wrapDelta(t.x - from.x, w);
-      const dy = wrapDelta(t.y - from.y, h);
-      const angle = Math.atan2(dy, dx);
-      const turn = Math.abs(normalize(angle - fromAngle)) / me.turnRate;
-      const steps = Math.max(1, (Math.hypot(dx, dy) - t.reach) / cell + turn * 0.45);
-      options.push({ t, angle, time: time + steps, gain: t.value * Math.pow(DISCOUNT, time + steps) });
-    }
-    options.sort((a, b) => b.gain - a.gain);
-    let best = 0;
-    for (const o of options.slice(0, Math.max(2, skill.width - 4))) {
-      used.add(o.t);
-      best = Math.max(best, o.gain + follow(o.t, o.angle, o.time, depth - 1));
-      used.delete(o.t);
-    }
-    return best;
-  };
-
-  let best = null;
-  const head = me.segments[0];
-  for (const t of pool.slice(0, skill.width)) {
-    used.add(t);
-    const value = rate(t) + follow(t, angleTo(head, t, cfg), t.steps, skill.depth - 1);
-    used.delete(t);
-    if (!best || value > best.value) best = { target: t, value };
-  }
-  return best;
-}
-
-// El plan vigente, o uno nuevo si venció o el objetivo ya no está en el mapa
-function currentPlan(brain, me, world, ctx) {
-  const old = brain.plan;
-  if (old && brain.tick < old.until && (world.foods.includes(old.target.item) || world.consumables.includes(old.target.item))) {
-    return old;
-  }
-  brain.plan = planFood(me, listTargets(brain, me, world, ctx), brain.skill, world.config);
-  if (brain.plan) brain.plan.until = brain.tick + PLAN_TICKS;
-  return brain.plan;
-}
-
-function angleTo(from, to, cfg) {
-  return Math.atan2(wrapDelta(to.y - from.y, cfg.canvasHeight), wrapDelta(to.x - from.x, cfg.canvasWidth));
-}
-
 // ---------------------------------------------------------------------------
 // Defensa
 // ---------------------------------------------------------------------------
@@ -523,104 +583,8 @@ function incomingDamage(me, heads, threats, ctx, cfg) {
   return damage >= me.segments.length ? damage + DEATH_COST : damage;
 }
 
-// Rumbo final: el deseado, salvo que otro evite un disparo
-function safest(brain, me, world, ctx, desired, urgency) {
-  const { skill, rng } = brain;
-  const { config: cfg, now } = world;
-  if (!skill.dodge || me.hasEffect('immunity', now + 600)) return desired;
-
-  // Los disparos que decidió esquivar (lo decide una sola vez por disparo)
-  const alive = new Set();
-  const threats = [];
-  for (const p of world.projectiles) {
-    if (p.playerId === me.id) continue;
-    alive.add(p.id);
-    if (!brain.seenShots.has(p.id)) brain.seenShots.set(p.id, rng() < skill.dodge);
-    if (brain.seenShots.get(p.id)) threats.push(makeRay(p.x, p.y, p.direction, cfg));
-  }
-  for (const id of brain.seenShots.keys()) if (!alive.has(id)) brain.seenShots.delete(id);
-
-  if (!threats.length) return desired;
-
-  const cost = angle => incomingDamage(me, futureHeads(me, angle, LOOK_AHEAD, cfg), threats, ctx, cfg) * 2;
-  const base = cost(desired);
-  if (base === 0) return desired;
-  let best = { angle: desired, cost: base };
-  for (let i = -4; i <= 4; i++) {
-    const angle = normalize(me.heading + i * me.turnRate);
-    const detour = Math.abs(normalize(angle - desired)) / Math.PI * Math.max(1, urgency);
-    const c = cost(angle) + detour;
-    if (c < best.cost) best = { angle, cost: c };
-  }
-  return best.angle;
-}
-
-// ---------------------------------------------------------------------------
-// Decisión
-// ---------------------------------------------------------------------------
-
-function decide(brain, me, world) {
-  const { skill, rng } = brain;
-  const { config: cfg, now } = world;
-  const cell = cfg.segmentSize;
-  const tickMs = cfg.gameSpeed;
-  const rivals = world.players.filter(p => p.id !== me.id && !p.gameover && p.segments && p.segments.length);
-  const ctx = {
-    rivals,
-    tickMs,
-    speed: cfg.projectileCells * cell,
-    radius: cell * HIT_REACH,
-    ticksLeft: Math.max(0, world.timeLeft * 1000 / tickMs),
-    ahead: new Map(rivals.map(r => [r.id, futureHeads(r, r.heading, LOOK_AHEAD, cfg)]))
-  };
-
-  // Comida
-  const plan = currentPlan(brain, me, world, ctx);
-  let angle = plan ? angleTo(me.segments[0], plan.target, cfg) : me.heading;
-  let urgency = plan ? plan.target.value : 1;
-
-  // Disparo: con el rumbo de ahora, o girando si un buen tiro vale el desvío
-  let fire = false;
-  const canShoot = cfg.attacksEnabled && me.segments.length >= 2 &&
-    now - me.lastShotAt >= (cfg.shotCooldownMs || 0) && now - brain.lastShotAt >= skill.shotPause;
-  if (canShoot) {
-    const directions = me.fanShots > 0 ? fanDirections(me.direction, cfg.fanDegrees) : [me.direction];
-    const aimError = skill.aimError ? rad(gaussian(rng) * skill.aimError) : 0;
-    const felt = aimError
-      ? directions.map(d => rotate(d, aimError))  // cree que apunta a otro lado: dispara de más o de menos
-      : directions;
-    const value = shotValue(me, me.segments[0], felt, world, ctx, skill) - 1;
-    if (value >= skill.minShot && rng() < skill.fireChance) {
-      fire = true;
-      brain.lastShotAt = now;
-    }
-  }
-
-  if (!fire && skill.aim > 0 && cfg.attacksEnabled && me.segments.length >= 3) {
-    const aim = bestAim(me, world, ctx, skill);
-    if (aim && aim.value > 0) {
-      // Desviarse demora la comida unos pasos, a la ida y a la vuelta
-      const delay = plan ? plan.value * (1 - Math.pow(DISCOUNT, aim.turns * 2)) : 0;
-      if (aim.value * skill.aim > delay + 1) {
-        angle = aim.angle + (skill.aimError ? rad(gaussian(rng) * skill.aimError) : 0);
-        urgency = aim.value;
-      }
-    }
-  }
-
-  if (skill.steerError) angle += rad(gaussian(rng) * skill.steerError);
-  angle = safest(brain, me, world, ctx, normalize(angle), urgency);
-  return { angle: normalize(angle), fire };
-}
-
-function rotate(d, a) {
-  const cos = Math.cos(a);
-  const sin = Math.sin(a);
-  return { x: d.x * cos - d.y * sin, y: d.x * sin + d.y * cos };
-}
-
 module.exports = {
-  SKILLS, isBotLevel, botLevel, botName, createBrain, stepBot,
+  SKILLS, PLAN_TICKS, MAX_FIXES, isBotLevel, botLevel, botName, createBrain, stepBot, predictSelf,
   // Expuestos para probarlos
-  stepsToReach, rayHit, makeRay, planFood
+  rayHit, makeRay, planFood
 };

@@ -295,9 +295,12 @@ function findRoutes(start, tx, ty, reach, cfg, limits) {
 }
 
 // Pasos hasta tocar (tx, ty) por el mejor camino, en forma cerrada y sin verificar (Infinity si no
-// hay). Para valorar comidas.
-function routeTicks(start, tx, ty, reach, cfg, limits) {
-  return findRoutes(start, tx, ty, reach, cfg, limits) ? kept[0].ticks : Infinity;
+// hay). Para valorar comidas. Con `out` (createRoute), copia ahí ese camino (por ejemplo, para
+// saber con qué rumbo llega).
+function routeTicks(start, tx, ty, reach, cfg, limits, out) {
+  if (!findRoutes(start, tx, ty, reach, cfg, limits)) return Infinity;
+  if (out) copyRoute(kept[0], out);
+  return kept[0].ticks;
 }
 
 // El mejor camino a (tx, ty), verificado paso a paso con step: si por redondeo un candidato no toca
