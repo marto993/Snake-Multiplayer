@@ -48,9 +48,9 @@ const SKILLS = {
     powers: 0.1, dodge: 0, breakShield: false
   },
   medium: {
-    thinkEvery: 2, delay: 4, pressError: 1, pressGap: 5, aimError: 1.2, depth: 2, width: 6, foodNoise: 0.35,
-    contest: false, aim: 0.25, range: 260, minShot: 3, shotPause: 800, fireChance: 0.6,
-    powers: 0.7, dodge: 0.15, breakShield: false
+    thinkEvery: 2, delay: 4, pressError: 0.8, pressGap: 4, aimError: 1.2, depth: 3, width: 7, foodNoise: 0.2,
+    contest: true, aim: 0.5, range: 380, minShot: 2.5, shotPause: 500, fireChance: 0.8,
+    powers: 1, dodge: 0.4, breakShield: false
   },
   hard: {
     thinkEvery: 2, delay: 3, pressError: 0.6, pressGap: 4, aimError: 0.7, depth: 3, width: 7, foodNoise: 0.15,
@@ -59,7 +59,7 @@ const SKILLS = {
   },
   extreme: {
     thinkEvery: 1, delay: 2, pressError: 0.3, pressGap: 3, aimError: 0.3, depth: 4, width: 8, foodNoise: 0,
-    contest: true, aim: 1, range: 900, minShot: 0.8, shotPause: 800, fireChance: 1,
+    contest: true, aim: 0.7, range: 900, minShot: 2.5, shotPause: 400, fireChance: 1,
     powers: 1, dodge: 1, breakShield: true
   }
 };
@@ -154,6 +154,7 @@ function createBrain(level, rng = Math.random, skill = SKILLS[botLevel(level)]) 
     aimState: { x: 0, y: 0, h: 0, t: 0 },
     aimRoute: createRoute(),
     ahead: new Map(),             // rival -> sus próximas cabezas si sigue derecho (LOOK_AHEAD puntos)
+    boxes: new Map(),             // rival -> caja de su cuerpo y esas cabezas
     heads: Array.from({ length: LOOK_AHEAD }, () => ({ x: 0, y: 0 })),   // mis próximas cabezas, al esquivar
     threats: []
   };
@@ -539,48 +540,122 @@ function longest(snakes) {
 
 // Cadena de comidas con el mayor valor descontado -> { target, value } de la primera, o null.
 // first: evaluar solo esa como primer eslabón (para comparar el objetivo actual con el mejor).
+//
+// Es lo más caro del bot (el extremo encadena 4 comidas entre 8 opciones: unos 2700 eslabones por
+// decisión), así que la geometría entre cada par de comidas se calcula una vez por llamada y de cada
+// nivel de la cadena se guardan solo las mejores opciones, sin crear objetos.
+const PF_MAX = 40;                      // comidas en la cadena: width * 2 (+ first)
+const PF_DEPTH = 8;
+const PF_TOP = 8;
+const pairHeading = new Int8Array(PF_MAX * PF_MAX);
+const pairBase = new Float64Array(PF_MAX * PF_MAX);
+const pfUsed = new Uint8Array(PF_MAX);
+const TURN_POW = Array.from({ length: HEADINGS + 1 }, (_, n) => Math.pow(TURN_KEEP, n));
+const pfTop = Array.from({ length: PF_DEPTH }, () => ({
+  count: 0,
+  idx: new Int32Array(PF_TOP), gain: new Float64Array(PF_TOP), time: new Float64Array(PF_TOP),
+  heading: new Int8Array(PF_TOP), spun: new Int32Array(PF_TOP)
+}));
+let pfPool = null;
+let pfKeep = 2;
+
 function planFood(self, targets, skill, cfg, first = null) {
   const { segmentSize: cell, canvasWidth: w, canvasHeight: h } = cfg;
   if (!targets.length) return null;
   const rate = t => t.value * Math.pow(DISCOUNT, t.steps);
   const pool = targets.toSorted((a, b) => rate(b) - rate(a)).slice(0, skill.width * 2);
-
-  // Lo que suma seguir desde `from` (posición y rumbo de llegada) tras `time` pasos, habiendo girado
-  // `spun` muescas (con signo): con las mismas preferencias que el primer eslabón, una cadena que
-  // cierra un círculo vale menos
-  const used = new Set();
-  const follow = (from, fromHeading, time, depth, spun) => {
-    if (depth === 0) return 0;
-    const options = [];
-    for (const t of pool) {
-      if (used.has(t)) continue;
-      const dx = wrapDelta(t.x - from.x, w);
-      const dy = wrapDelta(t.y - from.y, h);
-      const heading = headingIndex(Math.atan2(dy, dx));
-      const signed = notches(fromHeading, heading);
-      const turn = Math.abs(signed);
-      const steps = Math.max(1, (octile(dx, dy) - t.reach) / cell + turn * 0.45);
-      const loop = Math.abs(spun + signed) >= LOOP_NOTCHES ? LOOP_KEEP : 1;
-      const gain = t.value * Math.pow(TURN_KEEP, turn) * loop * Math.pow(DISCOUNT, time + steps);
-      options.push({ t, heading, time: time + steps, gain, spun: spun + signed });
+  if (first && !pool.includes(first)) pool.push(first);
+  const n = Math.min(pool.length, PF_MAX);
+  pool.length = n;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const dx = wrapDelta(pool[j].x - pool[i].x, w);
+      const dy = wrapDelta(pool[j].y - pool[i].y, h);
+      pairHeading[i * PF_MAX + j] = headingIndex(Math.atan2(dy, dx));
+      pairBase[i * PF_MAX + j] = (octile(dx, dy) - pool[j].reach) / cell;
     }
-    options.sort((a, b) => b.gain - a.gain);
-    let best = 0;
-    for (const o of options.slice(0, Math.max(2, skill.width - 4))) {
-      used.add(o.t);
-      best = Math.max(best, o.gain + follow(o.t, o.heading, o.time, depth - 1, o.spun));
-      used.delete(o.t);
-    }
-    return best;
-  };
+    pfUsed[i] = 0;
+  }
+  pfPool = pool;
+  pfKeep = Math.min(PF_TOP, Math.max(2, skill.width - 4));
 
   let best = null;
-  const firsts = first ? [first] : pool.slice(0, skill.width);
-  for (const t of firsts) {
-    used.add(t);
-    const value = rate(t) + follow(t, t.arrive, t.steps, skill.depth - 1, t.spun || 0);
-    used.delete(t);
+  const firstsCount = first ? 1 : Math.min(skill.width, n);
+  for (let f = 0; f < firstsCount; f++) {
+    const i = first ? pool.indexOf(first) : f;
+    const t = pool[i];
+    pfUsed[i] = 1;
+    const value = rate(t) + follow(i, t.arrive, t.steps, Math.min(skill.depth - 1, PF_DEPTH), t.spun || 0);
+    pfUsed[i] = 0;
     if (!best || value > best.value) best = { target: t, value };
+  }
+  return best;
+}
+
+// El último eslabón: alcanza con la mejor ganancia (lo mismo que follow con depth 1, más barato)
+function lastLink(from, fromHeading, time, spun) {
+  const pool = pfPool;
+  let best = 0;
+  for (let j = 0; j < pool.length; j++) {
+    if (pfUsed[j]) continue;
+    const signed = notches(fromHeading, pairHeading[from * PF_MAX + j]);
+    const turn = Math.abs(signed);
+    const steps = Math.max(1, pairBase[from * PF_MAX + j] + turn * 0.45);
+    const loop = Math.abs(spun + signed) >= LOOP_NOTCHES ? LOOP_KEEP : 1;
+    const gain = pool[j].value * TURN_POW[turn] * loop * Math.pow(DISCOUNT, time + steps);
+    if (gain > best) best = gain;
+  }
+  return best;
+}
+
+// Lo que suma seguir desde la comida `from` (índice en el pool), con el rumbo de llegada, tras `time`
+// pasos y habiendo girado `spun` muescas (con signo): con las mismas preferencias que el primer
+// eslabón, una cadena que cierra un círculo vale menos
+function follow(from, fromHeading, time, depth, spun) {
+  if (depth <= 0) return 0;
+  if (depth === 1) return lastLink(from, fromHeading, time, spun);
+  const pool = pfPool;
+  const top = pfTop[depth - 1];
+  top.count = 0;
+  for (let j = 0; j < pool.length; j++) {
+    if (pfUsed[j]) continue;
+    const heading = pairHeading[from * PF_MAX + j];
+    const signed = notches(fromHeading, heading);
+    const turn = Math.abs(signed);
+    const steps = Math.max(1, pairBase[from * PF_MAX + j] + turn * 0.45);
+    const loop = Math.abs(spun + signed) >= LOOP_NOTCHES ? LOOP_KEEP : 1;
+    const gain = pool[j].value * TURN_POW[turn] * loop * Math.pow(DISCOUNT, time + steps);
+    // Las pfKeep mejores, en orden; a igual ganancia queda la que apareció antes
+    let at = top.count;
+    while (at > 0 && gain > top.gain[at - 1]) at--;
+    if (at >= pfKeep) continue;
+    const last = Math.min(top.count, pfKeep - 1);
+    for (let k = last; k > at; k--) {
+      top.idx[k] = top.idx[k - 1];
+      top.gain[k] = top.gain[k - 1];
+      top.time[k] = top.time[k - 1];
+      top.heading[k] = top.heading[k - 1];
+      top.spun[k] = top.spun[k - 1];
+    }
+    top.idx[at] = j;
+    top.gain[at] = gain;
+    top.time[at] = time + steps;
+    top.heading[at] = heading;
+    top.spun[at] = spun + signed;
+    if (top.count < pfKeep) top.count++;
+  }
+  // La recursión pisa los niveles más profundos, no este: se copia lo necesario antes de bajar
+  let best = 0;
+  const count = top.count;
+  for (let k = 0; k < count; k++) {
+    const j = top.idx[k];
+    const gain = top.gain[k];
+    const nextTime = top.time[k];
+    const nextHeading = top.heading[k];
+    const nextSpun = top.spun[k];
+    pfUsed[j] = 1;
+    best = Math.max(best, gain + follow(j, nextHeading, nextTime, depth - 1, nextSpun));
+    pfUsed[j] = 0;
   }
   return best;
 }
@@ -700,15 +775,21 @@ const NONE = [];
 
 // Ganancia esperada de disparar en `directions` desde `head` dentro de ctx.wait pasos, en segmentos
 // (sin descontar el costo)
+// El mejor valor por rival entre los tiros del abanico (a lo sumo tres), sin crear un Map por llamada
+const shotRivals = [];
+const shotValues = [];
+
 function shotValue(me, head, directions, world, ctx, skill) {
   const cell = world.config.segmentSize;
-  const perRival = new Map();
+  shotRivals.length = 0;
+  shotValues.length = 0;
   let self = 0;
   for (const direction of directions) {
     const ray = makeRay(head.x + direction.x * cell, head.y + direction.y * cell, direction, world.config);
     let best = null;
     let target = null;
     for (const rival of ctx.rivals) {
+      if (ctx.boxes && !rayMeetsBox(ray, ctx.boxes.get(rival.id))) continue;
       const hit = rayHit(ray, rival.segments, ctx.ahead.get(rival.id), ctx, ctx.wait);
       if (hit && (!best || hit.enter < best.enter)) { best = hit; target = rival; }
     }
@@ -732,10 +813,16 @@ function shotValue(me, head, directions, world, ctx, skill) {
       // El escudo bloquea y se gasta (el de nacer, ni eso): solo conviene si el tiro siguiente la deja fuera
       value = skill.breakShield && wouldEliminate(target, world.config) && arrives >= (world.guardUntil || 0) ? value * 0.3 : 0;
     }
-    perRival.set(target.id, Math.max(value, perRival.get(target.id) || 0));
+    const at = shotRivals.indexOf(target);
+    if (at < 0) {
+      shotRivals.push(target);
+      shotValues.push(value);
+    } else if (value > shotValues[at]) {
+      shotValues[at] = value;
+    }
   }
   let total = 0;
-  for (const value of perRival.values()) total += value;
+  for (const value of shotValues) total += value;
   return total - self * 1.5;
 }
 
@@ -765,12 +852,14 @@ function fightCtx(brain, me, world) {
   ctx.radius = cell * HIT_REACH;
   ctx.wait = 0;
   ctx.ahead = brain.ahead;
+  ctx.boxes = brain.boxes;
   const s = brain.aimState;
   for (const rival of ctx.rivals) {
     let points = brain.ahead.get(rival.id);
     if (!points) {
       points = Array.from({ length: LOOK_AHEAD }, () => ({ x: 0, y: 0 }));
       brain.ahead.set(rival.id, points);
+      brain.boxes.set(rival.id, { minX: 0, minY: 0, maxX: 0, maxY: 0 });
     }
     stateOf(rival, s);
     s.t = s.h;
@@ -779,8 +868,47 @@ function fightCtx(brain, me, world) {
       p.x = s.x;
       p.y = s.y;
     }
+    // Caja del cuerpo y sus próximas cabezas, con el radio de impacto: un tiro que no la toca no le da
+    const box = brain.boxes.get(rival.id);
+    box.minX = box.minY = Infinity;
+    box.maxX = box.maxY = -Infinity;
+    grow(box, rival.segments);
+    grow(box, points);
+    box.minX -= ctx.radius;
+    box.minY -= ctx.radius;
+    box.maxX += ctx.radius;
+    box.maxY += ctx.radius;
   }
   return ctx;
+}
+
+function grow(box, list) {
+  for (const p of list) {
+    if (p.x < box.minX) box.minX = p.x;
+    if (p.x > box.maxX) box.maxX = p.x;
+    if (p.y < box.minY) box.minY = p.y;
+    if (p.y > box.maxY) box.maxY = p.y;
+  }
+}
+
+// Si el recorrido del tiro pasa por la caja (prueba de los planos de Liang-Barsky, eje por eje)
+function rayMeetsBox(ray, box) {
+  const span = slab(ray.dx, ray.x, box.minX, box.maxX, 0, ray.length);
+  return span >= 0 && slab(ray.dy, ray.y, box.minY, box.maxY, slabFrom, span) >= 0;
+}
+
+// Recorta el tramo [from, to] del rayo al plano de un eje -> el nuevo `to` (y el `from` en slabFrom),
+// o -1 si no queda nada
+let slabFrom = 0;
+function slab(d, o, lo, hi, from, to) {
+  slabFrom = from;
+  if (Math.abs(d) < 1e-9) return o < lo || o > hi ? -1 : to;
+  let a = (lo - o) / d;
+  let b = (hi - o) / d;
+  if (a > b) { const tmp = a; a = b; b = tmp; }
+  if (a > slabFrom) slabFrom = a;
+  if (b < to) to = b;
+  return slabFrom > to ? -1 : to;
 }
 
 // Dispara con el rumbo que va a tener o, si un buen tiro vale el desvío, gira para disparar

@@ -348,15 +348,14 @@ test('decidir no modifica el mundo', () => {
   assert.equal(JSON.stringify(w), before);
 });
 
-const STRENGTH = { skip: 'cerebro nuevo sin pelea ni calibrar; se reactiva en la tarea 9' };
-
-test('cada nivel le gana al anterior casi siempre', STRENGTH, () => {
+// Partidas enteras: en 60 s todavía pesa la suerte de las primeras comidas
+test('cada nivel le gana al anterior casi siempre', () => {
   const order = ['easy', 'medium', 'hard', 'extreme'];
   for (let i = 1; i < order.length; i++) {
     let won = 0;
     for (let g = 0; g < 6; g++) {
       const levels = g % 2 ? [order[i], order[i - 1]] : [order[i - 1], order[i]];
-      const { players, winners } = playMatch(levels, { seed: 40 + g, time: 60 });
+      const { players, winners } = playMatch(levels, { seed: 40 + g, time: 120 });
       // Gana la última en pie o, si se acaba el tiempo, la más larga (un empate no cuenta)
       const strong = players.find(p => p.level === order[i]).id;
       if (winners.length === 1 && winners[0] === strong) won++;
@@ -365,7 +364,7 @@ test('cada nivel le gana al anterior casi siempre', STRENGTH, () => {
   }
 });
 
-test('el extremo le gana al difícil sin barrerlo en segundos', STRENGTH, () => {
+test('el extremo le gana al difícil sin barrerlo en segundos', () => {
   let seconds = 0;
   for (let g = 0; g < 6; g++) {
     const levels = g % 2 ? ['extreme', 'hard'] : ['hard', 'extreme'];
