@@ -5,6 +5,8 @@
  *   node tools/bot-duel.js extreme hard            30 partidas de 2 minutos
  *   node tools/bot-duel.js extreme hard medium easy --games 50 --time 120 --difficulty hard
  *   node tools/bot-duel.js hard hard hard hard --games 6 --record   también cómo se mueven
+ *   node tools/bot-duel.js persona:bueno hard --games 40             contra un imitador de una persona
+ *   node tools/bot-duel.js --curve 40                                cada imitador contra cada nivel
  *
  * Repite el paso del servidor (gameLogicLoop, en index.js) con las mismas funciones de game/, pero
  * con un reloj simulado: una partida de dos minutos tarda menos de un segundo. Si cambian las reglas
@@ -19,11 +21,44 @@ const { touchedAlong, wrapPoint, wrapDelta } = require('../game/geometry');
 const { headingIndex, notches } = require('../game/route');
 const { cutSnake, dropRemains } = require('../game/remains');
 const { matchResult, matchOver, frenzyFoodTarget } = require('../game/match');
-const { createBrain, stepBot, isBotLevel } = require('../game/bots');
+const { SKILLS, createBrain, stepBot, isBotLevel } = require('../game/bots');
 
 const EAT_REACH = 0.85;
 const PICKUP_REACH = 0.9;
 const HIT_REACH = 0.7;
+
+// Imitadores de una persona con teclado (docs/GAMEPLAY_SPEC.md, etapa 6): el cerebro de los bots
+// con valores de persona, para medir cuánto le cuesta a alguien ganarle a cada nivel. Reacción de
+// 250 a 330 ms, error al apretar y una pausa entre flechas de persona; puntería y esquive de menos a
+// más. Valores fijos, escritos acá y no copiados de SKILLS: si cambiaran al calibrar los niveles,
+// cualquier curva saldría y se mediría contra una persona que no existe.
+const PERSONAS = {
+  novato: {
+    thinkEvery: 4, delay: 5, pressError: 1.5, pressGap: 6, aimError: 2, depth: 1, width: 6, foodNoise: 0.9,
+    contest: false, aim: 0, range: 150, minShot: 2, shotPause: 1500, fireChance: 0.3,
+    powers: 0.1, dodge: 0, breakShield: false
+  },
+  casual: {
+    thinkEvery: 2, delay: 4, pressError: 1, pressGap: 5, aimError: 1.5, depth: 2, width: 6, foodNoise: 0.35,
+    contest: false, aim: 0.3, range: 260, minShot: 3, shotPause: 800, fireChance: 0.6,
+    powers: 0.7, dodge: 0.2, breakShield: false
+  },
+  bueno: {
+    thinkEvery: 2, delay: 4, pressError: 0.7, pressGap: 4, aimError: 1, depth: 3, width: 7, foodNoise: 0.15,
+    contest: true, aim: 0.6, range: 380, minShot: 2.5, shotPause: 400, fireChance: 0.85,
+    powers: 1, dodge: 0.5, breakShield: false
+  }
+};
+
+// Un participante: un nivel de bot ('hard') o un imitador ('persona:bueno') -> { label, level, skill }
+function parseEntry(text) {
+  if (isBotLevel(text)) return { label: text, level: text, skill: SKILLS[text] };
+  const match = /^persona:(.+)$/.exec(String(text));
+  if (match && Object.prototype.hasOwnProperty.call(PERSONAS, match[1])) {
+    return { label: text, level: 'medium', skill: PERSONAS[match[1]] };
+  }
+  throw new Error('No conozco al participante: ' + text);
+}
 
 // Generador con semilla (mulberry32): la misma semilla repite la misma partida
 function seeded(seed) {
@@ -98,7 +133,7 @@ function movementStats({ headings, presses, eaten, passes, tickMs }) {
   };
 }
 
-// Una partida entera. levels: un nivel de bot por serpiente. record: anota rumbos y flechas para
+// Una partida entera. levels: un participante por serpiente (un nivel o un imitador, parseEntry). record: anota rumbos y flechas para
 // medir el movimiento (movement en cada jugador)
 // -> { ranking, winners, ending, seconds, players, thinkMs, thinkPerTick }; ending: 'time' | 'elimination'
 function playMatch(levels, { seed = 1, time = 120, difficulty = 'medium', record = false } = {}) {
@@ -116,11 +151,12 @@ function playMatch(levels, { seed = 1, time = 120, difficulty = 'medium', record
     const players = levels.map((level, i) => {
       const x = Math.floor(w * 0.1 / cell) * cell;
       const y = Math.floor((Math.floor(h * 0.2) + i * cell * 3) / cell) * cell;
-      const snake = new Snake('bot' + i, level + i, cell, w, h, x, y, 1, 0, '#fff', gameSpeed);
+      const entry = parseEntry(level);
+      const snake = new Snake('bot' + i, entry.label + i, cell, w, h, x, y, 1, 0, '#fff', gameSpeed);
       snake.turnRate = cfg.turnDegrees * Math.PI / 180;
       snake.reset(x, y, 1, 0, cfg.startLength);
-      snake.level = level;
-      snake.brain = createBrain(level, rng);
+      snake.level = entry.label;
+      snake.brain = createBrain(entry.level, rng, entry.skill);
       snake.stats = { shots: 0, hits: 0, cut: 0, lost: 0, eaten: 0, meals: 0, peak: cfg.startLength, out: 0, fans: 0, fanBursts: 0 };
       if (record) {
         snake.brain.log = [];
@@ -282,7 +318,7 @@ function trackMove(p, foods, cfg) {
 }
 
 function main(argv) {
-  const opts = { games: 30, time: 120, difficulty: 'medium', seed: 1, record: false };
+  const opts = { games: 30, time: 120, difficulty: 'medium', seed: 1, record: false, curve: 0 };
   const levels = [];
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i].startsWith('--') ? argv[i].slice(2) : null;
@@ -290,11 +326,15 @@ function main(argv) {
     else if (name && name in opts) {
       const value = argv[++i];
       opts[name] = name === 'difficulty' ? value : Number(value);
-    } else if (isBotLevel(argv[i])) levels.push(argv[i]);
-    else { console.error('No entiendo: ' + argv[i]); process.exit(1); }
+    } else {
+      try { parseEntry(argv[i]); } catch (error) { console.error('No entiendo: ' + argv[i]); process.exit(1); }
+      levels.push(argv[i]);
+    }
   }
+  if (opts.curve > 0) return curve(opts);
   if (levels.length < 2) {
-    console.error('Uso: node tools/bot-duel.js <nivel> <nivel> [...] [--games 30] [--time 120] [--difficulty medium] [--seed 1] [--record]');
+    console.error('Uso: node tools/bot-duel.js <nivel|persona:nombre> <...> [--games 30] [--time 120] [--difficulty medium] [--seed 1] [--record]');
+    console.error('     node tools/bot-duel.js --curve 40   cuánto le gana cada imitador a cada nivel, uno contra uno');
     process.exit(1);
   }
 
@@ -353,6 +393,28 @@ function main(argv) {
   console.log(`Pensar cuesta ${avg.toFixed(2)} ms promedio, ${p99.toFixed(2)} ms p99, ${max.toFixed(2)} ms máximo por paso entre los ${levels.length} bots (en caliente).`);
 }
 
+// Cada imitador contra cada nivel, uno contra uno, alternando el lugar de salida: el porcentaje de
+// partidas en que el imitador queda entre los ganadores (un empate cuenta)
+function curve(opts) {
+  const levels = Object.keys(SKILLS);
+  const rows = [];
+  for (const persona of Object.keys(PERSONAS)) {
+    const row = { imitador: persona };
+    for (const level of levels) {
+      let won = 0;
+      for (let g = 0; g < opts.curve; g++) {
+        const order = g % 2 ? [level, 'persona:' + persona] : ['persona:' + persona, level];
+        const match = playMatch(order, { seed: opts.seed + g, time: opts.time, difficulty: opts.difficulty });
+        const me = match.players.find(p => p.level === 'persona:' + persona);
+        if (match.winners.includes(me.id)) won++;
+      }
+      row[level] = Math.round(100 * won / opts.curve) + ' %';
+    }
+    rows.push(row);
+  }
+  console.table(rows);
+}
+
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { playMatch, movementStats, main };
+module.exports = { playMatch, movementStats, parseEntry, PERSONAS, main };

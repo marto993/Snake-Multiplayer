@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { movementStats, playMatch } = require('../tools/bot-duel');
+const { movementStats, playMatch, parseEntry, PERSONAS } = require('../tools/bot-duel');
+const { SKILLS } = require('../game/bots');
 
 const stats = (headings, presses = []) => movementStats({ headings, presses, eaten: 10, passes: 0, tickMs: 66 });
 
@@ -41,4 +42,25 @@ test('playMatch con record: trae movimiento y costo por paso', () => {
   assert.ok(m.players.every(p => p.movement && Number.isFinite(p.movement.turnsPerSec)));
   assert.ok(m.players.some(p => p.movement.turnsPerSec > 0));
   assert.equal(m.thinkPerTick.length, m.ticks);
+});
+
+test('las entradas aceptan niveles e imitadores', () => {
+  assert.equal(parseEntry('hard').skill, SKILLS.hard);
+  assert.equal(parseEntry('persona:bueno').skill, PERSONAS.bueno);
+  assert.throws(() => parseEntry('persona:experto'));
+  assert.throws(() => parseEntry('imposible'));
+  const m = playMatch(['persona:casual', 'medium'], { seed: 2, time: 20 });
+  assert.equal(m.players[0].level, 'persona:casual');
+});
+
+test('los imitadores no dependen de SKILLS: calibrar los niveles no los cambia', () => {
+  const before = JSON.stringify(PERSONAS);
+  const saved = SKILLS.hard.delay;
+  SKILLS.hard.delay = 99;
+  try {
+    assert.equal(JSON.stringify(PERSONAS), before);
+    assert.notEqual(PERSONAS.bueno.delay, 99);
+  } finally {
+    SKILLS.hard.delay = saved;
+  }
 });
