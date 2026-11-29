@@ -78,7 +78,7 @@ const TURN_KEEP = 0.85;
 // Y no da vueltas: un objetivo que la haría completar LOOP_NOTCHES muescas (225°) hacia el mismo lado
 // en los últimos LOOP_WINDOW pasos vale este factor menos. Sin esto, con la arena llena de comida,
 // el bot barría círculos comiendo lo que tenía alrededor.
-const LOOP_KEEP = 0.3;
+const LOOP_KEEP = 0.15;
 const LOOP_NOTCHES = 5;
 const LOOP_WINDOW = 30;
 // Y evita volver para el otro lado justo después de girar (girar 45° para comer algo y enseguida
@@ -86,7 +86,8 @@ const LOOP_WINDOW = 30;
 // que pide eso vale este factor menos
 const REVERSE_KEEP = 0.15;
 const REVERSE_TICKS = 4;
-const LOOK_AHEAD = 10;          // pasos que supone a cada rival siguiendo derecho al apuntarle
+const LOOK_AHEAD = 10;          // pasos que mira hacia adelante al apuntar (rivales derecho) y al esquivar
+const MAX_THREATS = 4;          // tiros que considera al esquivar: los más cercanos
 // Eliminación (docs/GAMEPLAY_SPEC.md, etapa 5), en segmentos: dejar fuera a un rival saca a un
 // competidor de la partida; quedar fuera es lo peor que puede pasar
 const KILL_VALUE = 8;
@@ -133,6 +134,7 @@ function createBrain(level, rng = Math.random, skill = SKILLS[botLevel(level)]) 
     turns: [],                    // giros de las flechas apretadas: { tick, notches } (los últimos LOOP_WINDOW pasos)
     turnSign: 0,                  // hacia dónde giró la última flecha (1 derecha, -1 izquierda)
     turnEndAt: -Infinity,         // paso en que termina ese giro
+    askedNow: 0,                  // rumbo que tiene pedido la serpiente ahora
     fireAt: Infinity,             // paso del disparo programado
     resumeAt: 0,                  // apuntando: hasta este paso no toca las flechas; después elige de nuevo
     goal: null,                   // { item, x, y, reach, value, contactAt, fixes, onLine }
@@ -151,7 +153,9 @@ function createBrain(level, rng = Math.random, skill = SKILLS[botLevel(level)]) 
     limits: { earliest: 0, gap: 1 },
     aimState: { x: 0, y: 0, h: 0, t: 0 },
     aimRoute: createRoute(),
-    ahead: new Map()              // rival -> sus próximas cabezas si sigue derecho (LOOK_AHEAD puntos)
+    ahead: new Map(),             // rival -> sus próximas cabezas si sigue derecho (LOOK_AHEAD puntos)
+    heads: Array.from({ length: LOOK_AHEAD }, () => ({ x: 0, y: 0 })),   // mis próximas cabezas, al esquivar
+    threats: []
   };
 }
 
@@ -251,15 +255,18 @@ function stillThere(world, item) {
   return world.foods.includes(item) || world.consumables.includes(item);
 }
 
-// Revisa los disparadores y, si alguno salta, planea de nuevo; después mira si conviene disparar
+// Revisa los disparadores y, si alguno salta, planea de nuevo; después mira si conviene disparar.
+// Esquivar va primero: es lo único que interrumpe un tiro apuntado.
 function think(brain, me, world) {
-  // Apuntando: no toca las flechas hasta que sale el tiro
+  brain.askedNow = headingIndex(me.targetHeading);
+  if (dodge(brain, me, world)) return;
+  // Apuntando o esquivando: no toca las flechas hasta terminar
   if (brain.resumeAt > brain.tick) return;
   const goal = brain.goal;
   let why = null;
   if (brain.resumeAt) {
-    // Ya disparó: elige de nuevo desde donde quedó, con las mismas preferencias (si volver a su
-    // comida pide girar para el otro lado enseguida, puede seguir un poco antes de volver)
+    // Ya disparó o esquivó: elige de nuevo desde donde quedó, con las mismas preferencias (si volver
+    // a su comida pide girar para el otro lado enseguida, puede seguir un poco antes de volver)
     brain.resumeAt = 0;
     brain.goal = null;
     why = 'route';
@@ -457,7 +464,8 @@ function listTargets(brain, me, world, ctx, self) {
     const arrive = route.count ? route.h[route.count - 1] : self.t;
     value *= turnPreference(brain, self, recent, routeTurn(self.t, route), routeTurnSigned(self.t, route),
       route.count ? notches(self.t, route.h[0]) : 0, skill.delay + (route.count ? route.at[0] : 0));
-    targets.push({ item: c.item, x: c.item.x, y: c.item.y, value, steps, reach: c.reach, arrive });
+    const spun = recent + routeTurnSigned(self.t, route);
+    targets.push({ item: c.item, x: c.item.x, y: c.item.y, value, steps, reach: c.reach, arrive, spun });
   }
   return targets;
 }
@@ -477,11 +485,30 @@ function recentTurn(brain, me, self) {
 function turnPreference(brain, self, recent, turn, signed, first, firstIn) {
   let keep = Math.pow(TURN_KEEP, turn);
   if (Math.abs(recent + signed) >= LOOP_NOTCHES) keep *= LOOP_KEEP;
-  if (first && brain.turnSign && Math.sign(first) === -brain.turnSign &&
-      firstIn - (brain.turnEndAt - brain.tick) < REVERSE_TICKS) {
+  const last = lastTurn(brain, brain.tick + firstIn);
+  if (first && last.sign && Math.sign(first) === -last.sign && brain.tick + firstIn - last.endAt < REVERSE_TICKS) {
     keep *= REVERSE_KEEP;
   }
   return keep;
+}
+
+// El último giro antes del paso `before`: el de la última flecha apretada o, si hay alguna
+// programada antes de ese paso que gire, el de esa -> { sign, endAt } (reusado)
+const lastTurnOut = { sign: 0, endAt: -Infinity };
+function lastTurn(brain, before) {
+  lastTurnOut.sign = brain.turnSign;
+  lastTurnOut.endAt = brain.turnEndAt;
+  let from = brain.askedNow;
+  for (const press of brain.presses) {
+    if (press.at >= before) break;
+    const turn = notches(from, press.h);
+    if (turn) {
+      lastTurnOut.sign = Math.sign(turn);
+      lastTurnOut.endAt = press.at + Math.abs(turn);
+    }
+    from = press.h;
+  }
+  return lastTurnOut;
 }
 
 // Cuántas muescas de 45° gira en total un camino, desde el rumbo pedido t
@@ -518,9 +545,11 @@ function planFood(self, targets, skill, cfg, first = null) {
   const rate = t => t.value * Math.pow(DISCOUNT, t.steps);
   const pool = targets.toSorted((a, b) => rate(b) - rate(a)).slice(0, skill.width * 2);
 
-  // Lo que suma seguir desde `from` (posición y rumbo de llegada) tras `time` pasos
+  // Lo que suma seguir desde `from` (posición y rumbo de llegada) tras `time` pasos, habiendo girado
+  // `spun` muescas (con signo): con las mismas preferencias que el primer eslabón, una cadena que
+  // cierra un círculo vale menos
   const used = new Set();
-  const follow = (from, fromHeading, time, depth) => {
+  const follow = (from, fromHeading, time, depth, spun) => {
     if (depth === 0) return 0;
     const options = [];
     for (const t of pool) {
@@ -528,16 +557,18 @@ function planFood(self, targets, skill, cfg, first = null) {
       const dx = wrapDelta(t.x - from.x, w);
       const dy = wrapDelta(t.y - from.y, h);
       const heading = headingIndex(Math.atan2(dy, dx));
-      const turn = Math.abs(notches(fromHeading, heading));
+      const signed = notches(fromHeading, heading);
+      const turn = Math.abs(signed);
       const steps = Math.max(1, (octile(dx, dy) - t.reach) / cell + turn * 0.45);
-      const gain = t.value * Math.pow(TURN_KEEP, turn) * Math.pow(DISCOUNT, time + steps);
-      options.push({ t, heading, time: time + steps, gain });
+      const loop = Math.abs(spun + signed) >= LOOP_NOTCHES ? LOOP_KEEP : 1;
+      const gain = t.value * Math.pow(TURN_KEEP, turn) * loop * Math.pow(DISCOUNT, time + steps);
+      options.push({ t, heading, time: time + steps, gain, spun: spun + signed });
     }
     options.sort((a, b) => b.gain - a.gain);
     let best = 0;
     for (const o of options.slice(0, Math.max(2, skill.width - 4))) {
       used.add(o.t);
-      best = Math.max(best, o.gain + follow(o.t, o.heading, o.time, depth - 1));
+      best = Math.max(best, o.gain + follow(o.t, o.heading, o.time, depth - 1, o.spun));
       used.delete(o.t);
     }
     return best;
@@ -547,7 +578,7 @@ function planFood(self, targets, skill, cfg, first = null) {
   const firsts = first ? [first] : pool.slice(0, skill.width);
   for (const t of firsts) {
     used.add(t);
-    const value = rate(t) + follow(t, t.arrive, t.steps, skill.depth - 1);
+    const value = rate(t) + follow(t, t.arrive, t.steps, skill.depth - 1, t.spun || 0);
     used.delete(t);
     if (!best || value > best.value) best = { target: t, value };
   }
@@ -830,6 +861,94 @@ function aim(brain, me, world, ctx, self, startAt) {
 // ---------------------------------------------------------------------------
 // Defensa
 // ---------------------------------------------------------------------------
+
+// Mis próximas LOOK_AHEAD cabezas con las flechas programadas; con pressH >= 0, las de `cut` en
+// adelante se reemplazan por esa flecha en el paso pressAt. Las escribe en brain.heads.
+function myHeads(brain, me, cfg, pressH, pressAt, cut) {
+  const s = stateOf(me, brain.aimState);
+  const presses = brain.presses;
+  let i = 0;
+  for (let k = 0; k < LOOK_AHEAD; k++) {
+    const tick = brain.tick + k;
+    while (i < presses.length && presses[i].at <= tick && (pressH < 0 || presses[i].at < cut)) s.t = presses[i++].h;
+    if (pressH >= 0 && tick === pressAt) s.t = pressH;
+    step(s, cfg);
+    brain.heads[k].x = s.x;
+    brain.heads[k].y = s.y;
+  }
+  return brain.heads;
+}
+
+// Decide una sola vez por tiro si lo esquiva (con la probabilidad dodge). Si alguno de esos toca el
+// camino planeado, compara seguir igual con apretar cada una de las ocho flechas en cuanto pueda
+// (respetando la pausa entre flechas). -> true si programó un esquive
+function dodge(brain, me, world) {
+  const { skill, rng } = brain;
+  const cfg = world.config;
+  const seen = brain.seenShots;
+  if (!skill.dodge) return false;
+  if (seen.size && brain.tick % PLAN_TICKS === 0) {
+    for (const id of seen.keys()) if (!world.projectiles.some(p => p.id === id)) seen.delete(id);
+  }
+  if (!world.projectiles.length) return false;
+  const threats = brain.threats;
+  threats.length = 0;
+  for (const p of world.projectiles) {
+    if (p.playerId === me.id) continue;
+    let decided = seen.get(p.id);
+    if (decided === undefined) {
+      decided = rng() < skill.dodge;
+      seen.set(p.id, decided);
+    }
+    if (decided) threats.push(p);
+  }
+  if (!threats.length || me.hasEffect('immunity', world.now + 600)) return false;
+  const head = me.segments[0];
+  if (threats.length > MAX_THREATS) {
+    const d = p => distance(head, p, cfg);
+    threats.sort((a, b) => d(a) - d(b));
+    threats.length = MAX_THREATS;
+  }
+  const rays = threats.map(p => makeRay(p.x, p.y, p.direction, cfg));
+  const cell = cfg.segmentSize;
+  const ctx = { speed: cfg.projectileCells * cell, radius: cell * HIT_REACH };
+
+  const keep = incomingDamage(me, myHeads(brain, me, cfg, -1, 0, 0), rays, ctx, cfg) * 2;
+  if (keep === 0) return false;
+  // Las flechas desde startAt se reemplazan por el esquive: el rumbo pedido sale de las anteriores
+  const startAt = brain.tick + skill.delay;
+  const e = Math.max(startAt, lastPressAtBefore(brain, startAt) + skill.pressGap);
+  let asked = headingIndex(me.targetHeading);
+  for (const press of brain.presses) if (press.at < startAt) asked = press.h;
+  const urgency = brain.goal ? Math.max(1, brain.goal.value) : 1;
+  let bestH = -1;
+  let bestCost = keep;
+  for (let h = 0; h < HEADINGS; h++) {
+    if (h === asked) continue;
+    const turn = Math.abs(notches(asked, h));
+    const cost = incomingDamage(me, myHeads(brain, me, cfg, h, e, startAt), rays, ctx, cfg) * 2 + turn * 0.25 * urgency;
+    if (cost < bestCost) {
+      bestH = h;
+      bestCost = cost;
+    }
+  }
+  if (bestH < 0) return false;
+
+  const route = brain.aimRoute;
+  route.count = 1;
+  route.at[0] = e - startAt;
+  route.h[0] = bestH;
+  dropFrom(brain, startAt);
+  schedule(brain, startAt, route, 'dodge');
+  const pressedAt = brain.presses[brain.presses.length - 1].at;
+  brain.fireAt = Infinity;
+  brain.resumeAt = pressedAt + Math.abs(notches(asked, bestH)) + 1;
+  if (brain.goal) {
+    brain.goal.onLine = false;
+    brain.goal.contactAt = Infinity;
+  }
+  return true;
+}
 
 // Segmentos que pierdo por los disparos que vienen, si mi cabeza sigue el camino `heads`; quedar
 // fuera cuesta mucho más que los segmentos

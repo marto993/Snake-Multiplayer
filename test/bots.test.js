@@ -197,6 +197,30 @@ test('entre uno que puede eliminar y uno largo, igual de a mano, apunta al que e
   assert.equal(aimAt(snake('b', 420, 282, 3, Math.PI), snake('c', 420, 150, 20, Math.PI)), 1);
 });
 
+test('esquiva un tiro a la cabeza si tiene la flecha libre', () => {
+  const me = snake('a', 300, 200, 10);
+  const foods = [{ x: 420, y: 200, score: 5 }];
+  // Viene de arriba hacia donde va a estar la cabeza dentro de 5 pasos
+  const projectiles = [{ id: 'p', playerId: 'b', x: 360, y: 20, direction: { x: 0, y: 1 } }];
+  const { presses } = decisions('extreme', me, world([me], { foods, projectiles }), 6);
+  assert.ok(presses.some(p => p.why === 'dodge'), JSON.stringify(presses));
+  const calm = decisions('extreme', me, world([me], { foods }), 6);
+  assert.ok(!calm.presses.some(p => p.why === 'dodge'));
+});
+
+test('si acaba de apretar, no esquiva antes de pressGap', () => {
+  const me = snake('a', 300, 200, 10);
+  const foods = [{ x: 420, y: 200, score: 5 }];
+  const projectiles = [{ id: 'p', playerId: 'b', x: 360, y: 20, direction: { x: 0, y: 1 } }];
+  const brain = createBrain('extreme', seeded(1));
+  brain.log = [];
+  const pressedAt = brain.tick + 1;
+  brain.presses.push({ at: pressedAt, h: 0, why: 'route' });
+  for (let n = 0; n < 8; n++) stepBot(brain, me, world([me], { foods, projectiles }));
+  const dodges = brain.log.filter(p => p.why === 'dodge');
+  for (const d of dodges) assert.ok(d.tick >= pressedAt + SKILLS.extreme.pressGap, JSON.stringify(brain.log));
+});
+
 test('solo pide los ocho rumbos y nunca aprieta antes de pressGap', () => {
   for (const level of Object.keys(SKILLS)) {
     const foods = Array.from({ length: 20 }, (_, i) => ({ x: (i * 157) % 760, y: (i * 89) % 420, score: 1 }));
