@@ -123,6 +123,32 @@ test('en los ejes el vector queda exacto', () => {
   }
 });
 
+test('con 45° por paso el rumbo es siempre uno de los ocho, exacto', () => {
+  const eight = Array.from({ length: 8 }, (_, i) => Snake.snapHeading(i * Math.PI / 4));
+  const s = turning(45);
+  let a = 7;
+  for (let n = 0; n < 2000; n++) {
+    a = (a * 1103515245 + 12345) % 2147483648;
+    if (n % 3 === 0) s.steerTo((a / 2147483648) * 2 * Math.PI - Math.PI);
+    s.moveLogic();
+    assert.ok(eight.includes(s.heading), String(s.heading));
+  }
+});
+
+test('con 45° la vuelta en U tarda 4 pasos y el giro de 90°, 2', () => {
+  const u = turning(45);
+  u.steerTo(Math.PI);
+  for (let n = 0; n < 3; n++) u.moveLogic();
+  assert.notEqual(u.heading, Math.PI);
+  u.moveLogic();
+  assert.equal(u.heading, Math.PI);
+  const q = turning(45);
+  q.steerTo(Math.PI / 2);
+  q.moveLogic();
+  q.moveLogic();
+  assert.equal(q.heading, Math.PI / 2);
+});
+
 test('todo rumbo pedido se redondea al más cercano de los ocho', () => {
   const s = turning(40);
   for (const [asked, kept] of [[30, 45], [20, 0], [-100, -90], [170, 180], [-170, 180], [-155, -135], [67.6, 90]]) {
