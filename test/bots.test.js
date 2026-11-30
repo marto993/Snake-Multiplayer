@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Snake = require('../public/snakeClass.js');
-const { buildRoomConfig } = require('../game/difficulty');
+const { buildRoomConfig, DEFAULT_ROUND_TIME } = require('../game/difficulty');
 const { traceProjectile } = require('../game/projectiles');
 const { wrapPoint, touchedAlong } = require('../game/geometry');
 const { headingIndex, notches } = require('../game/route');
@@ -437,19 +437,20 @@ test('decidir no modifica el mundo', () => {
   assert.equal(JSON.stringify(w), before);
 });
 
-// Partidas enteras: en 60 s todavía pesa la suerte de las primeras comidas
+// Partidas enteras, del largo de una partida de verdad
 test('cada nivel le gana al anterior casi siempre', () => {
   const order = ['easy', 'medium', 'hard', 'extreme'];
   for (let i = 1; i < order.length; i++) {
     let won = 0;
-    for (let g = 0; g < 6; g++) {
+    for (let g = 0; g < 12; g++) {
       const levels = g % 2 ? [order[i], order[i - 1]] : [order[i - 1], order[i]];
-      const { players, winners } = playMatch(levels, { seed: 40 + g, time: 120 });
+      const { players, winners } = playMatch(levels, { seed: 40 + g, time: DEFAULT_ROUND_TIME });
       // Gana la última en pie o, si se acaba el tiempo, la más larga (un empate no cuenta)
       const strong = players.find(p => p.level === order[i]).id;
       if (winners.length === 1 && winners[0] === strong) won++;
     }
-    assert.ok(won >= 4, `${order[i]} le ganó a ${order[i - 1]} ${won} de 6`);
+    // Dos tercios: con 40 partidas el extremo le gana al difícil 33 (6 partidas eran poca muestra)
+    assert.ok(won >= 8, `${order[i]} le ganó a ${order[i - 1]} ${won} de 12`);
   }
 });
 

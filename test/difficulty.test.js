@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildRoomConfig, consumableLimit } = require('../game/difficulty');
+const { buildRoomConfig, consumableLimit, DEFAULT_ROUND_TIME } = require('../game/difficulty');
 
 const levels = ['easy', 'medium', 'hard'].map(d => buildRoomConfig(d, { roundTime: 60 }));
 
@@ -14,7 +14,7 @@ test('valores por nivel', () => {
   assert.deepEqual(levels.map(c => c.difficulty), ['easy', 'medium', 'hard']);
   assert.deepEqual(levels.map(c => c.gameSpeed), [70, 66, 60]);
   assert.deepEqual(levels.map(c => c.projectileCells), [3, 3, 3]);
-  assert.deepEqual(levels.map(c => c.foodExtra), [24, 20, 18]);
+  assert.deepEqual(levels.map(c => c.foodExtra), [17, 14, 13]);
   assert.deepEqual(levels.map(c => c.turnDegrees), [45, 45, 45]);
   assert.deepEqual(levels.map(c => c.shotCooldownMs), [200, 200, 200]);
   assert.deepEqual(levels.map(c => c.hitDamage), [3, 3, 3]);
@@ -24,7 +24,7 @@ test('valores por nivel', () => {
   assert.deepEqual(levels.map(c => c.consumables.fan), Array(3).fill({ enabled: true, spawnInterval: 12, shots: 3 }));
   assert.deepEqual(levels.map(c => c.bigMouthReach), [2.55, 2.55, 2.55]);
   assert.deepEqual(levels.map(c => c.fanDegrees), [12, 12, 12]);
-  assert.deepEqual(levels.map(c => c.frenzy), Array(3).fill({ lastSeconds: 20, foodBoost: 0.5 }));
+  assert.deepEqual(levels.map(c => c.frenzy), Array(3).fill({ lastSeconds: 15, foodBoost: 1 }));
   assert.deepEqual(levels.map(c => c.consumables.immunity), [
     { enabled: true, spawnInterval: 6, duration: 5 },
     { enabled: true, spawnInterval: 8, duration: 4 },
@@ -44,6 +44,10 @@ test('valores fijos en todos los niveles', () => {
     assert.equal(c.startLength, 3);
     assert.equal(c.attacksEnabled, true);
   }
+});
+
+test('la partida dura un minuto si ROUND_TIME no dice otra cosa', () => {
+  assert.equal(DEFAULT_ROUND_TIME, 60);
 });
 
 test('roundTime viene de afuera (override ROUND_TIME)', () => {

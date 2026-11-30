@@ -2,7 +2,7 @@
 /*
  * Duelos de bots sin servidor ni red, para comparar los niveles con números:
  *
- *   node tools/bot-duel.js extreme hard            30 partidas de 2 minutos
+ *   node tools/bot-duel.js extreme hard            30 partidas de 1 minuto
  *   node tools/bot-duel.js extreme hard medium easy --games 50 --time 120 --difficulty hard
  *   node tools/bot-duel.js hard hard hard hard --games 6 --record   también cómo se mueven
  *   node tools/bot-duel.js persona:bueno hard --games 40             contra un imitador de una persona
@@ -15,7 +15,7 @@
 'use strict';
 
 const Snake = require('../public/snakeClass.js');
-const { buildRoomConfig, consumableLimit } = require('../game/difficulty');
+const { buildRoomConfig, consumableLimit, DEFAULT_ROUND_TIME } = require('../game/difficulty');
 const { traceProjectile, fanDirections } = require('../game/projectiles');
 const { touchedAlong, wrapPoint, wrapDelta } = require('../game/geometry');
 const { headingIndex, notches } = require('../game/route');
@@ -138,7 +138,7 @@ function movementStats({ headings, presses, eaten, passes, tickMs }) {
 // Una partida entera. levels: un participante por serpiente (un nivel o un imitador, parseEntry). record: anota rumbos y flechas para
 // medir el movimiento (movement en cada jugador)
 // -> { ranking, winners, ending, seconds, players, thinkMs, thinkPerTick }; ending: 'time' | 'elimination'
-function playMatch(levels, { seed = 1, time = 120, difficulty = 'medium', record = false } = {}) {
+function playMatch(levels, { seed = 1, time = DEFAULT_ROUND_TIME, difficulty = 'medium', record = false } = {}) {
   const rng = seeded(seed);
   const cfg = buildRoomConfig(difficulty, { roundTime: time });
   const { canvasWidth: w, canvasHeight: h, segmentSize: cell, gameSpeed } = cfg;
@@ -320,7 +320,7 @@ function trackMove(p, foods, cfg) {
 }
 
 function main(argv) {
-  const opts = { games: 30, time: 120, difficulty: 'medium', seed: 1, record: false, curve: 0 };
+  const opts = { games: 30, time: DEFAULT_ROUND_TIME, difficulty: 'medium', seed: 1, record: false, curve: 0 };
   const levels = [];
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i].startsWith('--') ? argv[i].slice(2) : null;
@@ -335,7 +335,7 @@ function main(argv) {
   }
   if (opts.curve > 0) return curve(opts);
   if (levels.length < 2) {
-    console.error('Uso: node tools/bot-duel.js <nivel|persona:nombre> <...> [--games 30] [--time 120] [--difficulty medium] [--seed 1] [--record]');
+    console.error('Uso: node tools/bot-duel.js <nivel|persona:nombre> <...> [--games 30] [--time 60] [--difficulty medium] [--seed 1] [--record]');
     console.error('     node tools/bot-duel.js --curve 40   cuánto le gana cada imitador a cada nivel, uno contra uno');
     process.exit(1);
   }

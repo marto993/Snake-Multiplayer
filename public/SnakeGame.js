@@ -215,7 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return { body: hex || '#5ED8C4', text: '#F6F3EE' };
   }
 
-  function roundTime() { return (roomConfig && +roomConfig.roundTime) || 120; }
+  function roundTime() { return (roomConfig && +roomConfig.roundTime) || 60; }
 
   function translateServerMessage(message) {
     const text = String(message === undefined || message === null ? '' : message).trim();
@@ -2062,7 +2062,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function roomConfigText(config) {
     const cfg = config || {};
-    return 'Partida de ' + durationText(+cfg.roundTime || 120) + ', nivel ' + DIFFICULTY_NAMES[difficultyKey(cfg.difficulty)];
+    return 'Partida de ' + durationText(+cfg.roundTime || 60) + ', nivel ' + DIFFICULTY_NAMES[difficultyKey(cfg.difficulty)];
   }
 
   // Firma de lo que muestra una fila: si no cambió, la fila (y su botón, con foco o puntero encima) queda intacta

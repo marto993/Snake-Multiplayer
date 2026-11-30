@@ -14,10 +14,14 @@ const SEGMENT = 12;
 const SPEED_CELLS = 50;
 
 const DEFAULT_DIFFICULTY = 'medium';
+// Duración de la partida, en segundos, si ROUND_TIME no dice otra cosa (index.js). Era de 2 minutos:
+// con los bots que pelean y menos comida, a Martín se le hacía largo.
+const DEFAULT_ROUND_TIME = 60;
 
 // crossSeconds: lo que tarda la serpiente en recorrer 50 celdas (el lado de la arena cuadrada de antes)
 // projectileCells: celdas que avanza un disparo por paso
-// foodExtra: comida en la arena = jugadores + foodExtra
+// foodExtra: comida en la arena = jugadores + foodExtra. Con los bots de ocho rumbos sobraba (crecer
+// costaba poco y el frenesí casi no se notaba): es el 70 % de lo que había (24, 20 y 18)
 // shieldEvery / shieldLasts: cada cuántos segundos aparece el escudo y cuánto dura (s)
 // turnDegrees: cuánto puede girar la serpiente por paso. Como avanza una celda por paso, fija
 // el radio de giro: 45° da unos 16 px (1,3 cuerpos), un giro de 90° en 2 pasos y una vuelta en U
@@ -27,9 +31,9 @@ const DEFAULT_DIFFICULTY = 'medium';
 // hitDamage: segmentos que quita un impacto, de la cola; sin segmentos, la serpiente queda fuera
 // spawnShield: segundos de escudo al "¡Ya!"; mientras dura bloquea todos los disparos sin gastarse
 const LEVELS = {
-  easy:   { crossSeconds: 3.5, projectileCells: 3, foodExtra: 24, shieldEvery: 6,  shieldLasts: 5, turnDegrees: 45, shotCooldownMs: 200, hitDamage: 3, spawnShield: 3 },
-  medium: { crossSeconds: 3.3, projectileCells: 3, foodExtra: 20, shieldEvery: 8, shieldLasts: 4, turnDegrees: 45, shotCooldownMs: 200, hitDamage: 3, spawnShield: 3 },
-  hard:   { crossSeconds: 3.0, projectileCells: 3, foodExtra: 18,  shieldEvery: 10, shieldLasts: 3, turnDegrees: 45, shotCooldownMs: 200, hitDamage: 3, spawnShield: 3 }
+  easy:   { crossSeconds: 3.5, projectileCells: 3, foodExtra: 17, shieldEvery: 6,  shieldLasts: 5, turnDegrees: 45, shotCooldownMs: 200, hitDamage: 3, spawnShield: 3 },
+  medium: { crossSeconds: 3.3, projectileCells: 3, foodExtra: 14, shieldEvery: 8, shieldLasts: 4, turnDegrees: 45, shotCooldownMs: 200, hitDamage: 3, spawnShield: 3 },
+  hard:   { crossSeconds: 3.0, projectileCells: 3, foodExtra: 13,  shieldEvery: 10, shieldLasts: 3, turnDegrees: 45, shotCooldownMs: 200, hitDamage: 3, spawnShield: 3 }
 };
 
 // Poderes (docs/GAMEPLAY_SPEC.md): por ahora iguales en los tres niveles. Para ajustar uno por
@@ -39,13 +43,15 @@ const LEVELS = {
 //   la partida: docs/GAMEPLAY_SPEC.md, etapa 5)
 // bigMouthReach: alcance para comer con la boca grande, en celdas (el normal es 0,85)
 // fanDegrees: apertura de cada disparo lateral del abanico
-// frenzy: en los últimos lastSeconds de la partida la comida base sube foodBoost (0,5 = 50 %)
+// frenzy: en los últimos lastSeconds de la partida la comida base sube foodBoost (1 = el doble). En una
+//   partida de un minuto, 15 s con el doble de comida es un cierre corto e intenso (antes, 20 s con
+//   50 % más en partidas de dos minutos)
 const POWERS = {
   bigMouth: { spawnInterval: 12, duration: 6 },
   fan: { spawnInterval: 12, shots: 3 },
   bigMouthReach: 2.55,
   fanDegrees: 12,
-  frenzy: { lastSeconds: 20, foodBoost: 0.5 }
+  frenzy: { lastSeconds: 15, foodBoost: 1 }
 };
 
 // Cuántos consumibles de un tipo puede haber a la vez en el mapa
@@ -91,4 +97,4 @@ function buildRoomConfig(difficulty, opts) {
   };
 }
 
-module.exports = { buildRoomConfig, consumableLimit, DEFAULT_DIFFICULTY };
+module.exports = { buildRoomConfig, consumableLimit, DEFAULT_DIFFICULTY, DEFAULT_ROUND_TIME };

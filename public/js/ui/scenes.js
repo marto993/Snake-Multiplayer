@@ -711,7 +711,7 @@
       if (!d || !build()) return;
       const playing = !!d.playing;
       const spectating = !!d.spectating;
-      const rt = Math.max(1, +d.roundTime || 120);
+      const rt = Math.max(1, +d.roundTime || 60);
       const t = Math.max(0, Math.round(+d.timeLeft >= 0 ? +d.timeLeft : rt));
       const players = Array.isArray(d.players) ? d.players : [];
 
