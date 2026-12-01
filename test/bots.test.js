@@ -391,6 +391,28 @@ test('nota antes de llegar que va a errar por una fila y corrige con un toque', 
   assert.ok(Math.abs(notches(0, fix.h)) <= 2, String(fix.h));
 });
 
+test('si se comen su comida mientras reacciona, no sigue girando hacia ese lugar', () => {
+  for (const level of ['easy', 'medium']) {
+    const A = { x: 420, y: 330, score: 3 };   // fuera de su línea: pide flechas
+    const B = { x: 120, y: 80, score: 3 };
+    const foods = [A, B];
+    let vanishedAt = null;
+    let pending = [];
+    const { brain } = run(level, foods, 120, 2, b => {
+      if (vanishedAt === null && b.goal && b.goal.item === A && b.presses.length) {
+        pending = b.presses.map(p => ({ at: p.at, h: p.h }));
+        foods.splice(foods.indexOf(A), 1);   // alguien se la come
+        vanishedAt = b.tick;
+      }
+    });
+    assert.ok(vanishedAt !== null, `${level}: nunca fue hacia A con flechas pendientes`);
+    // Lo que ya tenía en marcha puede correr hasta que reacciona; después, nada de lo viejo
+    const limit = vanishedAt + SKILLS[level].delay + SKILLS[level].thinkEvery;
+    const stale = brain.log.filter(e => e.tick > limit && pending.some(p => p.at === e.tick && p.h === e.h));
+    assert.deepEqual(stale, [], `${level}: flechas hacia A después de reaccionar`);
+  }
+});
+
 test('con mucho error al apretar, corrige como mucho MAX_FIXES veces la misma comida', () => {
   // Una corrección puede tener más de una flecha: se cuentan las correcciones del objetivo
   const skill = { ...SKILLS.extreme, pressError: 4 };

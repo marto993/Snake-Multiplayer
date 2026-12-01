@@ -343,9 +343,13 @@ function plan(brain, me, world, why) {
   let startAt = brain.tick + skill.delay;
   brain.reviewAt = brain.tick + PLAN_TICKS;
 
-  // Sin objetivo, elegir uno nuevo lleva un rato: mientras tanto sigue con lo que tenía programado, y
-  // elige desde donde va a estar al terminar de decidirse
-  if (why === 'route' && !brain.goal) startAt += hesitation(brain);
+  // Sin objetivo, elegir uno nuevo lleva un rato, y lo elige desde donde va a estar al terminar de
+  // decidirse. Las flechas que tenía para el objetivo perdido corren solo hasta que reacciona: después,
+  // mientras duda, sigue derecho (no gira hacia un lugar donde ya no hay nada)
+  if (why === 'route' && !brain.goal) {
+    dropFrom(brain, brain.tick + skill.delay);
+    startAt += hesitation(brain);
+  }
   // Lo programado antes de startAt sigue en pie; el plan nuevo arranca desde ahí
   const self = predictSelf(brain, me, cfg, startAt - brain.tick, brain.self);
   const limits = brain.limits;
