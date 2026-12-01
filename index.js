@@ -2,7 +2,7 @@ const http = require('http');
 const express = require('express');
 const socketIO = require('socket.io');
 const Snake = require('./public/snakeClass.js');
-const { buildRoomConfig, consumableLimit } = require('./game/difficulty');
+const { buildRoomConfig, consumableLimit, DEFAULT_ROUND_TIME } = require('./game/difficulty');
 const { traceProjectile, fanDirections } = require('./game/projectiles');
 const { touchedAlong, wrapPoint, cellIndex } = require('./game/geometry');
 const { cutSnake, dropRemains } = require('./game/remains');
@@ -253,10 +253,10 @@ function generateRoomId() {
 }
 
 // Override de desarrollo: ROUND_TIME=10 npm run dev permite partidas cortas para QA.
-// Sin la variable (o con un valor inválido) la partida dura 2 minutos.
+// Sin la variable (o con un valor inválido) la partida dura DEFAULT_ROUND_TIME (un minuto).
 const ROUND_TIME = (() => {
   const value = Math.floor(Number(process.env.ROUND_TIME));
-  return value > 0 ? value : 120;
+  return value > 0 ? value : DEFAULT_ROUND_TIME;
 })();
 
 // La sala solo elige el nivel; el resto de la configuración sale de game/difficulty.js.
@@ -1574,7 +1574,8 @@ io.on('connection', (socket) => {
   });
 
   // Giro libre: el cliente pide un rumbo en radianes (flechas, joystick táctil o mando).
-  // La serpiente gira hacia él en los próximos pasos, como mucho turnDegrees por paso.
+  // steerTo lo redondea al más cercano de los ocho rumbos, venga de donde venga, y la serpiente
+  // gira hacia él en los próximos pasos, como mucho turnDegrees por paso.
   socket.on('steer', (data) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);

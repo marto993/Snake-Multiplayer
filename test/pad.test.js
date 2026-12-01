@@ -66,6 +66,16 @@ test('snapAngle: redondea a N rumbos, o nada con 0', () => {
   assert.equal(PadInput.snapAngle(0.3, 0), 0.3);
 });
 
+test('snapAngle: con el rumbo anterior, cambia recién unos grados pasado el borde', () => {
+  const DEG = Math.PI / 180;
+  assert.equal(PadInput.snapAngle(25 * DEG, 8, 0), 0);             // pasó el borde (22,5°) por poco
+  near(PadInput.snapAngle(30 * DEG, 8, 0), Math.PI / 4);
+  near(PadInput.snapAngle(20 * DEG, 8, Math.PI / 4), Math.PI / 4);
+  assert.equal(PadInput.snapAngle(15 * DEG, 8, Math.PI / 4), 0);
+  assert.equal(PadInput.snapAngle(-170 * DEG, 8, Math.PI), Math.PI); // del otro lado de ±180°
+  near(PadInput.snapAngle(Math.PI / 2, 8, 0), Math.PI / 2);         // la cruceta salta derecho
+});
+
 // Varios dispositivos: algunos teclados y receptores se anuncian como mando y ocupan el primer lugar
 test('readAll: el rumbo sale del primer mando que lo da y el disparo de cualquiera', () => {
   const phantom = pad({ mapping: '' });

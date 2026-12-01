@@ -1,6 +1,6 @@
-# Diseño: poderes acumulables, cierre de la partida, controles y eliminación
+# Diseño: poderes acumulables, cierre de la partida, controles, eliminación y ocho rumbos
 
-Este documento define los cambios de juego pensados para que la partida tenga más decisiones y un final más intenso: una pausa mínima entre disparos, consumibles que se acumulan, dos consumibles nuevos (boca grande y abanico), más comida en los últimos 20 segundos (el frenesí) y una corona para la serpiente más larga. Suma un cambio de controles: el mouse deja de apuntar y se puede jugar con mando. Las etapas 1 a 4 no tocan las reglas de base (partida por tiempo, sin choques entre serpientes, gana la más larga). La etapa 5 sí: cada impacto quita 3 segmentos, la serpiente que se queda sin segmentos sale de la partida, y si queda una sola, gana ella sin esperar al final del tiempo.
+Este documento define los cambios de juego pensados para que la partida tenga más decisiones y un final más intenso: una pausa mínima entre disparos, consumibles que se acumulan, dos consumibles nuevos (boca grande y abanico), más comida en los últimos 20 segundos (el frenesí) y una corona para la serpiente más larga. Suma un cambio de controles: el mouse deja de apuntar y se puede jugar con mando. Las etapas 1 a 4 no tocan las reglas de base (partida por tiempo, sin choques entre serpientes, gana la más larga). La etapa 5 sí: cada impacto quita 3 segmentos, la serpiente que se queda sin segmentos sale de la partida, y si queda una sola, gana ella sin esperar al final del tiempo. La etapa 6 deja ocho rumbos para todos (teclado, joystick táctil, mando y bots), rehace los bots para que jueguen como una persona con flechas y acorta la partida a un minuto, con menos comida.
 
 Se probó también una habilidad defensiva, el ancla (frenar la serpiente 1,5 s y perder un solo segmento por impacto, con recarga), y se descartó: jugando no agregaba decisiones interesantes y sumaba un botón.
 
@@ -57,7 +57,7 @@ El indicador del escudo del HUD (`public/js/ui/scenes.js:741-776`) pasa a ser un
 
 ### Frenesí
 
-Cuando a la partida le quedan 20 segundos, la comida base sube un 50 %: de `jugadores + foodExtra` a `round((jugadores + foodExtra) × 1,5)`. Con dos jugadores en el nivel medio pasa de 22 a 33. La comida nueva aparece de a una por paso del servidor hasta llegar a la cantidad nueva, y desde ahí `respawnFood` la mantiene. Los valores de la comida no cambian, ni los restos. El servidor marca `gameState.frenzy` y lo manda en cada frame. Al empezar, el cliente muestra un aviso ("Frenesí: más comida hasta el final") y un pulso del fondo. El temporizador ya cambia de color a los 20 segundos.
+Desde la etapa 6 son los últimos 15 segundos y la comida base se duplica. Lo que sigue describe la versión original. Cuando a la partida le quedan 20 segundos, la comida base sube un 50 %: de `jugadores + foodExtra` a `round((jugadores + foodExtra) × 1,5)`. Con dos jugadores en el nivel medio pasa de 22 a 33. La comida nueva aparece de a una por paso del servidor hasta llegar a la cantidad nueva, y desde ahí `respawnFood` la mantiene. Los valores de la comida no cambian, ni los restos. El servidor marca `gameState.frenzy` y lo manda en cada frame. Al empezar, el cliente muestra un aviso ("Frenesí: más comida hasta el final") y un pulso del fondo. El temporizador ya cambia de color a los 20 segundos.
 
 Con `ROUND_TIME` de 20 o menos, el frenesí empieza en el primer segundo de la partida. La tabla de dificultad suma `frenzy: { lastSeconds, foodBoost }`, igual en los tres niveles.
 
@@ -83,7 +83,7 @@ Con un mando sin mapeo estándar se usan el primer par de ejes como stick y los 
 
 La lectura del mando (ejes, zona muerta, cruceta y botones a un rumbo y un disparo) va en un módulo propio, `public/js/input/pad.js`, que también carga en Node para probarlo. `SnakeGame.js` lo consulta en cada cuadro, junto con el joystick táctil. Lee todos los mandos conectados, porque algunos teclados y receptores se anuncian como mando y pueden ocupar el primer lugar: el rumbo sale del primero que lo da y el disparo de cualquiera.
 
-El stick y el joystick táctil dan cualquier ángulo, más precisión que las ocho direcciones del teclado. Para probar empiezan así; un solo valor (`STICK_SNAP` en `SnakeGame.js`, 0 para cualquier ángulo, 8 para redondear a ocho rumbos) cambia los dos si hace falta igualarlos.
+El stick y el joystick táctil empezaron dando cualquier ángulo, más precisión que las ocho direcciones del teclado. Desde la etapa 6 dan ocho rumbos, como todos, y `STICK_SNAP` desaparece.
 
 ## Etapa 5. Eliminación
 
@@ -183,6 +183,81 @@ Las medidas y los textos exactos van en `docs/VISUAL_SPEC.md`. En resumen:
 - **Final.** Las eliminadas muestran "fuera" en lugar del largo. Si la partida terminó por eliminación y quedó una sola, el mensaje es "Última en pie, con {n} segmentos."; si las últimas cayeron a la vez, "{A} y {B} caen a la vez."
 - **Espectadores.** Quien entra a mirar una partida con eliminadas recibe serpientes sin segmentos: `createLocalSnake` (`public/SnakeGame.js:1073`) no puede leer `segments[0]` sin revisar que exista.
 
+## Etapa 6. Ocho rumbos para todos y bots que juegan con teclado
+
+### Punto de partida
+
+El teclado da ocho rumbos (dos flechas a la vez para las diagonales). El joystick táctil, el stick del mando y los bots pedían cualquier ángulo y giraban hasta 40° por paso. Con cualquier ángulo se apunta mejor que con las flechas, por la misma razón por la que el mouse dejó de girar la serpiente (etapa 4): quien jugaba con teclado quedaba en desventaja.
+
+Un primer intento redondeó el rumbo de todos y le agregó parches al cerebro de giro libre de los bots. Jugando, los bots se quedaban dando vueltas en círculo y hacían muchos giros cortos seguidos, que trazaban ángulos que con flechas no salen. En el simulador (`tools/bot-duel.js`, 4 bots del mismo nivel, 6 partidas de 120 s), un giro es una racha de pasos girando hacia el mismo lado, lo que para una persona es apretar una flecha:
+
+| Bots del primer intento | Giros a 2 pasos o menos del anterior | Zigzag | Vueltas de 360° en 2 s o menos, por minuto |
+|---|---|---|---|
+| `medium` | 0 % | 5 % | 17 |
+| `hard` | 64 % | 34 % | 29 |
+| `extreme` | 32 % | 23 % | 4 |
+
+Zigzag es un giro al lado contrario a 3 pasos o menos del anterior. Los bots de giro libre daban 16 a 32 vueltas por minuto en `medium` y `hard`. La causa era la misma en los dos cerebros: volvían a calcular el rumbo cada pocos pasos, cada vez tironeados por otra cosa (la comida, un tiro, un esquive), y lo aplicaban tarde por la reacción. Una persona elige un camino, aprieta en el momento justo y no cambia hasta que pasa algo.
+
+### Las reglas
+
+`Snake.steerTo` redondea todo rumbo pedido al más cercano de los ocho (`Snake.HEADINGS`, `Snake.snapHeading`), venga del evento `steer`, de las flechas de clientes viejos (`newMove`) o de un bot. El giro máximo pasa a 45° por paso (`turnDegrees`): la serpiente va siempre en uno de los ocho rumbos, también a mitad de una curva, y el tiro sale siempre por una de las ocho líneas (los laterales del abanico, a ±12° de esa línea). Un giro de 90° tarda 2 pasos (antes 3) y la vuelta en U, 4 (antes 5). Jugado contra 40° con el teclado, no se nota la diferencia.
+
+El joystick táctil y el stick redondean antes de mandar, con 5° de margen en el borde entre dos rumbos (`PadInput.snapAngle(angle, steps, prev)`): un pulgar que tiembla justo ahí no hace zigzaguear a la serpiente.
+
+La partida dura un minuto si `ROUND_TIME` no dice otra cosa (`DEFAULT_ROUND_TIME` en `game/difficulty.js`). Con los bots que pelean, dos minutos se hacían largos. La comida extra baja al 70 % (17, 14 y 13 según el nivel), porque crecer costaba poco. El frenesí son los últimos 15 s con el doble de comida base: en una partida de un minuto, 20 s eran un tercio de la partida.
+
+### Cómo juegan los bots
+
+El cerebro (`game/bots.js`) tiene dos capas: qué quiere el bot y cómo aprieta las flechas.
+
+Cómo aprieta es un plan de teclas, una lista de flechas con el paso en que se aprietan, y un disparo programado. Para llegar a un punto, `game/route.js` resuelve en forma cerrada el camino más corto de uno o dos tramos rectos (un eje y una diagonal), o de tres si el punto queda dentro del radio de giro. Lo planea desde donde va a estar la cabeza cuando el plan empiece a correr, con el mismo redondeo que el servidor. Cada flecha sale con un error de tiempo del nivel (`pressError`) y nunca más seguido que la pausa mínima entre flechas (`pressGap`, el límite de un dedo; no cuenta para disparar). Mientras haya plan, el bot no vuelve a calcular rumbos.
+
+Vuelve a decidir cuando pasa algo:
+
+- su objetivo desapareció o, si estaba persiguiendo, llegó a donde iba;
+- ya apretó todo y la línea recta no toca el objetivo: corrige con un toque antes de llegar, hasta dos veces y con giros de hasta 90°. Si la comida le quedó atrás, la deja y sigue;
+- cada 8 pasos revisa si hay algo que valga claramente más (1,3 veces);
+- ve venir un tiro que decidió esquivar (una vez por tiro, con la probabilidad del nivel) y le toca el camino. Compara seguir con las ocho flechas posibles, si la pausa entre flechas se lo permite a tiempo;
+- se abre un buen disparo: tira con el rumbo que va a tener o gira a otro de los ocho y tira al quedar alineado. El error de puntería es un error en el momento de disparar (`aimError`, en pasos).
+
+Para elegir, el bot tiene las preferencias de una persona con flechas, aplicadas a la comida, a la cadena de comidas, a apuntar y a perseguir:
+
+- prefiere lo que tiene adelante: cada 45° de giro descuenta como 4,5 pasos de distancia;
+- no cierra círculos: lo que lo haría girar 225° hacia el mismo lado en 30 pasos vale mucho menos;
+- no vuelve para el otro lado en los 4 pasos siguientes a un giro.
+
+Sin la primera y la segunda, con la arena llena de comida, barría círculos comiendo lo que tenía alrededor. Sin la tercera, después de girar para comer algo volvía enseguida al carril anterior, el zigzag que se veía en el primer intento.
+
+Come como una persona. Mira la comida dentro de un radio (`sight`), nota tarde la que aparece (`notice`) y, sobre todo, tarda en elegir la siguiente (`hesitate`): mientras se decide, sigue con lo que tenía, y elige desde donde va a estar al terminar. El radio y la demora casi no cambian cuánto come, porque la arena está llena; la duda sí. Sin ella, los bots comían de 450 a 600 segmentos en dos minutos y terminaban con 150 a 230. Una persona, según Martín después de 20 o 30 partidas, no pasa de 100 a 120.
+
+Pelea para eliminar. Un rival al que le faltan hasta 4 impactos para quedar fuera vale parte del valor de dejarlo fuera, más cuantos menos falten, y tirarle a un rival corto deja de valer menos si se lo puede rematar. Pegarle al más largo vale 1,5 veces. `hard` y `extreme` además persiguen (`hunt`). Pueden elegir como objetivo el punto por donde va a pasar un rival, con el valor de un par de impactos, y desde ahí apuntan como siempre. Sin perseguir, los tiros sueltos no alcanzaban para dejar fuera a nadie. Antes, un extremo solo dejaba fuera con cierta facilidad a quien no sabía esconderse y moverse bien, y eso volvió.
+
+Los niveles se separan por rasgos de persona (`SKILLS`). Estos son los que más los distinguen:
+
+| Nivel | Reacción / duda (pasos) | Pausa entre flechas (pasos) | Persigue |
+|---|---|---|---|
+| `easy` | 6 / 14 | 6 | no |
+| `medium` | 4 / 10 | 4 | no |
+| `hard` | 3 / 5 | 4 | 0,3 |
+| `extreme` | 2 / 3 | 3 | 0,8 |
+
+Un paso dura de 60 a 70 ms según el nivel de la sala.
+
+### Cómo se calibró
+
+`tools/bot-duel.js` mide además cómo se mueven los bots (`--record`: giros, zigzag, vueltas y pasadas de largo, con las definiciones de la tabla de arriba), cuánto cuesta pensar (promedio, p99 y máximo por paso, sin la primera partida) y cuánto le cuesta a una persona ganarle a cada nivel (`--curve`). Para esto último hay tres imitadores de una persona con teclado, `persona:novato`, `persona:casual` y `persona:bueno`: el mismo cerebro con valores de persona escritos en la herramienta, que no se tocan al calibrar los niveles. Al principio comían como bots, y se corrigieron con la duda de una persona: el bueno terminaba con unos 91 segmentos contra bots medios en dos minutos. No saben esconderse (no ponerse en la línea de tiro), y esquivar a reacción casi nunca sirve: un tiro llega en menos de lo que tarda en reaccionar una persona si sale a menos de unas 12 celdas.
+
+Medido con las reglas de esta etapa (partidas de un minuto, 40 por caso salvo que se indique):
+
+- **Orden.** Ganando solo, `medium` le gana a `easy` 40 partidas, `hard` a `medium` 39 y `extreme` a `hard` 33.
+- **Contra una persona.** `persona:bueno`, uno contra uno, le gana al 100 % de los `easy`, al 60 % de los `medium`, al 8 % de los `hard` y al 3 % de los `extreme`.
+- **Eliminación.** Uno contra uno, `extreme` deja fuera a `persona:novato` en el 73 % de las partidas, a `persona:casual` en el 48 % y a `persona:bueno` en el 43 %. En una sala para jugar solo con `persona:bueno` y tres `extreme` (20 partidas), el imitador queda fuera 13 veces y algún bot en 16. Con tres `hard`, el imitador queda fuera 4 veces y ningún bot.
+- **Movimiento** (4 bots del mismo nivel, 12 partidas, promedio). Zigzag de 1,2 / 1,4 / 1,8 / 1,3 % y 1,1 / 0,3 / 0,1 / 0,4 vueltas por minuto, de `easy` a `extreme`.
+- **CPU** (8 `extreme` en una sala difícil, en caliente, Ryzen 5 5600X). 0,10 ms promedio y 0,61 ms p99 por paso; con el cerebro de giro libre eran 1,26 y 3,60 ms. El máximo varía entre 1,5 y 4 ms según la corrida, por pausas del recolector de memoria. El cálculo de un bot no pasa de 1,4 ms.
+
+Pensar cuesta poco porque el bot planea una vez y ejecuta muchos pasos, decide por eventos y resuelve los caminos sin simular paso por paso. Además, el encadenado de comidas calcula la geometría de cada par una vez por decisión y sin crear objetos, y descarta sin recorrerlos a los rivales cuya caja el tiro no toca.
+
 ## Valores
 
 Los de juego van en `game/difficulty.js`, con el mismo valor en los tres niveles, para poder ajustarlos por nivel después sin tocar el resto del código. La zona muerta del stick va en `public/js/input/pad.js`.
@@ -193,7 +268,11 @@ Los de juego van en `game/difficulty.js`, con el mismo valor en los tres niveles
 | Boca grande: dura / alcance | 6 s / 2,55 celdas |
 | Abanico: ráfagas / apertura | 3, hasta usarlas (desde la etapa 5; antes, 6 s) / 12° a cada lado |
 | Boca grande y abanico en el mapa | cada 12 s, máximo 1 (2 con 5 jugadores o más) |
-| Frenesí: desde / comida base | últimos 20 s / +50 % |
+| Frenesí: desde / comida base | últimos 15 s / el doble (desde la etapa 6; antes, 20 s / +50 %) |
+| Duración de la partida | 60 s (desde la etapa 6; antes, 120) |
+| Comida extra según el nivel | 17 / 14 / 13 (desde la etapa 6; antes, 24 / 20 / 18) |
+| Rumbos que se pueden pedir / giro por paso | 8, para todos / 45° (desde la etapa 6; antes, cualquiera / 40°) |
+| Stick y joystick táctil: margen en el borde entre dos rumbos | 5° |
 | Stick del mando: zona muerta | 0,3 |
 | Daño por impacto | 3 segmentos, desde la cola (empezó en 4) |
 | Escudo al nacer | 3 s (bloquea todo sin gastarse) |
@@ -206,16 +285,21 @@ Cada etapa suma pruebas en `test/` para lo que carga en Node sin navegador:
 - **Etapa 2**: los rumbos del abanico (función pura en `game/projectiles.js`).
 - **Etapa 3**: la cantidad de comida del frenesí y la corona con empates (`game/match.js`).
 - **Etapa 4**: la lectura del mando: zona muerta, cruceta, prioridad entre stick y cruceta, botones de disparo y mandos sin mapeo estándar (`test/pad.test.js`).
+- **Etapa 6**: que todo rumbo se redondea a uno de los ocho y que con 45° la serpiente va siempre en uno de ellos (`test/snake.test.js`); el margen del stick (`test/pad.test.js`); que el movimiento de `game/route.js` repite el paso del servidor, los caminos de uno a tres tramos y la línea recta (`test/route.test.js`); que los bots solo piden los ocho rumbos, no aprietan antes de la pausa, llegan a la comida sin dar vueltas, corrigen como mucho dos veces, miran, notan y dudan como una persona, disparan y apuntan por las ocho líneas, rematan, persiguen y esquivan si tienen la flecha libre, y el orden de los niveles en partidas de un minuto (`test/bots.test.js`); las métricas de movimiento y los imitadores (`test/bot-duel.test.js`); los valores nuevos de la tabla (`test/difficulty.test.js`).
 - **Etapa 5**: el daño fijo y el impacto que deja sin segmentos (`test/remains.test.js`); la clasificación con eliminadas, el empate de las que caen en el mismo paso y `matchOver` con y sin personas vivas (`test/match.test.js`); `eliminate` y `reset` (`test/snake.test.js`); los valores nuevos de la tabla (`test/difficulty.test.js`); que un bot prefiera el disparo que elimina y que el orden de los niveles se mantenga (`test/bots.test.js`).
 
 El juego se prueba a mano en cada etapa con `npm run dev` y dos ventanas (una en incógnito), y con `ROUND_TIME=30` para llegar rápido al frenesí. Lo que hay que mirar: que mantener el disparo dé 5 tiros por segundo (barra, botón táctil y mando), que el escudo siga bloqueando, que dos efectos se vean y venzan por separado, que mover el mouse no gire la serpiente y el clic dispare, que el mando gire y dispare, y que la consola no tenga errores.
+
+Para la etapa 6: que el joystick táctil y el stick den solo ocho rumbos sin zigzaguear con el pulgar en el borde; que en una sala para jugar solo los bots se muevan como personas con flechas, sin vueltas ni giros cortos seguidos; que el extremo deje fuera a quien se descuida y que moviéndose bien se lo pueda sobrevivir; y que en un minuto, con menos comida, el frenesí se note.
 
 Para la etapa 5: en una sala para jugar solo, dejarse eliminar y ver que la partida termina al instante con los bots arriba en la clasificación; con dos ventanas y un bot, que la eliminada siga mirando y que la partida termine cuando cae la otra persona; que una tercera ventana pueda entrar a mirar una partida con eliminadas; y que el escudo al nacer bloquee todos los disparos en los primeros 3 s.
 
 ## Pendiente de ajuste
 
-Los valores son un punto de partida para ajustar jugando. Lo más probable es que haya que tocar la apertura del abanico, el aumento del frenesí y si el stick y el joystick táctil se redondean a ocho rumbos.
+Los valores son un punto de partida para ajustar jugando. Lo más probable es que haya que tocar la apertura del abanico.
 
 Con los valores de `main`, contra `extreme` no había partida: un `hard` quedaba fuera a los 4 s en promedio (60 de 60 partidas), y repartir las salidas por la arena solo lo llevaba a 6 s. Ni 5 s de escudo al nacer lo cambiaban. Con reacción 0, puntería perfecta y 5 tiros por segundo, a 4 segmentos por impacto, una serpiente corta cae en menos de un segundo. Por eso `extreme` se ablandó un poco (`SKILLS` en `game/bots.js`): 2 pasos de reacción, 1,5° de error de puntería y 800 ms entre tiros propios. Contra un `hard` gana 55 de 60 partidas, que duran 31 s en promedio; contra tres `hard`, gana 25 de 30 y cada `hard` cae a los 34 s (antes, a los 10 s). `test/bots.test.js` pide que las partidas contra `hard` duren al menos 15 s en promedio. Con 3 por impacto, `extreme` le gana a un `hard` 44 de 60 partidas, que duran 79 s en promedio.
 
-De la etapa 5 falta ver jugando tres cosas: si con 3 por impacto las eliminaciones entre personas son tan raras como entre bots parejos (el daño es un valor de la tabla); cuánto molesta quedar afuera temprano y mirar el resto de la partida, que puede ser casi dos minutos; y si la serpiente más larga se escapa demasiado, porque con daño fijo cada impacto le pesa menos a quien tiene más segmentos. Si se extraña el tiro preciso, el impacto en la cabeza puede hacer más daño.
+De la etapa 5 falta ver jugando tres cosas: si con 3 por impacto las eliminaciones entre personas son tan raras como entre bots parejos (el daño es un valor de la tabla); cuánto molesta quedar afuera temprano y mirar el resto de la partida (desde la etapa 6, como mucho un minuto); y si la serpiente más larga se escapa demasiado, porque con daño fijo cada impacto le pesa menos a quien tiene más segmentos. Si se extraña el tiro preciso, el impacto en la cabeza puede hacer más daño.
+
+De la etapa 6 falta ver jugando cuánto puede esconderse una persona del extremo: los imitadores no saben hacerlo, y con menos comida el extremo deja fuera al bueno en casi la mitad de los uno contra uno. Si resulta demasiado, la perilla es cuánto persigue (`hunt` de `extreme`). Entre bots `hard` casi no hay eliminaciones, y `easy` da alrededor de una vuelta por minuto con menos comida a la vista. Falta también medir el costo de pensar en la CPU compartida de Fly.
