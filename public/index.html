@@ -72,6 +72,15 @@
     <!-- Chrome persistente: wordmark y chip de perfil (visible en lobby y sala) -->
     <header id="topbar">
         <span class="wordmark" data-wordmark-target>snake</span>
+        <!-- Sonido: cada clic pasa de todo a solo efectos a apagado (data-sound lo pone SnakeGame.js) -->
+        <button type="button" id="soundButton" class="btn-icon sound-toggle" data-sound="all" aria-label="Sonido: efectos y ambiente" title="Sonido: efectos y ambiente (tecla M)">
+            <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7.6h2.6l4-3.2v11.2l-4-3.2H3z"/>
+                <path class="sound-wave-near" d="M12.4 7.8a3.2 3.2 0 0 1 0 4.4"/>
+                <path class="sound-wave-far" d="M14.6 5.6a6.3 6.3 0 0 1 0 8.8"/>
+                <path class="sound-cross" d="M12.8 7.8l4.4 4.4M17.2 7.8l-4.4 4.4"/>
+            </svg>
+        </button>
         <div id="profileView" class="profile-view">
             <button type="button" class="profile-chip" popovertarget="profilePopover" aria-controls="profilePopover" aria-expanded="false" aria-haspopup="true">
                 <i class="profile-orb" aria-hidden="true"></i>
@@ -205,7 +214,7 @@
                             </div>
 
                             <div class="controls-hint" data-variant="player">
-                                <p data-hint="player">Muévete con <kbd>Flechas</kbd> / <kbd>WASD</kbd> (dos a la vez, en diagonal) o con un mando. <kbd>Espacio</kbd>, <kbd>Clic</kbd> o <kbd>A</kbd> del mando para disparar: cada disparo cuesta un segmento.</p>
+                                <p data-hint="player">Muévete con <kbd>Flechas</kbd> / <kbd>WASD</kbd> (dos a la vez, en diagonal) o con un mando. <kbd>Espacio</kbd>, <kbd>Clic</kbd> o <kbd>A</kbd> del mando para disparar: cada disparo cuesta un segmento. <kbd>M</kbd> cambia el sonido.</p>
                                 <p data-hint="spectator">Estás viendo la partida en vivo.</p>
                                 <p data-hint="touch">La partida se juega con el teléfono en horizontal. Apoya el pulgar en cualquier parte de la pantalla y arrástralo hacia donde quieras ir; el botón de la derecha dispara: cada disparo cuesta un segmento.</p>
                             </div>
@@ -358,6 +367,8 @@
     <script src="./js/ui/backdrop.js"></script>
     <script src="./js/ui/scenes.js"></script>
     <script src="./js/input/pad.js"></script>
+    <script src="./js/audio/mix.js"></script>
+    <script src="./js/audio/sound.js"></script>
     <script src="./SnakeGame.js"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@
  *   - window.Backdrop  (js/ui/backdrop.js)   fondo vivo
  *   - window.Scenes / Overlays / Toasts / HUD (js/ui/scenes.js)
  *   - window.PadInput  (js/input/pad.js)    lectura del mando
+ *   - window.SoundMix / Sound (js/audio/mix.js, sound.js)  qué suena con cada frame y el audio
  *
  * Reglas de esta capa (docs/VISUAL_SPEC.md, sección 10):
  *   - Un único requestAnimationFrame siempre vivo. Con partida en curso: Arena.render;
@@ -30,6 +31,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const Arena = window.Arena || null;
   const Motion = window.Motion || null; // sin Motion, las posiciones se aplican al llegar (sin interpolar)
   const PadInput = window.PadInput || null; // sin PadInput, no hay mando
+  const SoundMix = window.SoundMix || null; // sin SoundMix, la partida no suena
+  const Sound = window.Sound || { supported: false, cue: noop, play: noop, setMood: noop, mode: function () { return 'off'; }, cycle: function () { return 'off'; } };
 
   const reportedErrors = new Set();
   function reportOnce(err) {
@@ -56,6 +59,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const DIFFICULTY_NAMES = { easy: 'fácil', medium: 'medio', hard: 'difícil' };
   const BOT_LEVELS = [['easy', 'Fácil'], ['medium', 'Medio'], ['hard', 'Difícil'], ['extreme', 'Extremo']];
   const REMAINS_FADE_MS = 2000;         // los restos de un corte se apagan en sus últimos 2 s
+  const LAST_SECONDS_VOLUME = 0.7;      // el pulso de los últimos 10 s suena más bajo que el de la cuenta regresiva
+  const SOUND_LABELS = { all: 'Sonido: efectos y ambiente', sfx: 'Sonido: solo efectos', off: 'Sonido apagado' };
 
   // Mensajes del servidor que llegan en inglés (spec 8.6). Los que ya llegan en español pasan igual.
   const SERVER_ERRORS_ES = {
@@ -118,6 +123,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const playAgainButton = $('playAgainButton');
   const finalHint = $('finalHint');
   const leaveRoomButton = $('leaveRoomButton');
+  const soundButton = $('soundButton');
 
   // ===========================================================================
   // Estado de red y de juego
@@ -582,6 +588,8 @@ document.addEventListener('DOMContentLoaded', function () {
   function dispatchTimelineFrame(frame) {
     const data = frame.payload;
     dispatchFrameEvents(data);
+    // Los sonidos del frame salen con sus efectos: como mucho uno por tipo (js/audio/mix.js)
+    if (SoundMix) ui(function () { SoundMix.frame(data, isSpectating ? null : socket.id, arenaW()).forEach(Sound.cue); });
     // Si esta eliminación termina la partida, lo cuenta la pantalla final (la regla es matchOver, game/match.js)
     const alive = (data.players || []).filter(function (p) { return !p.gameover; });
     const ends = alive.length <= 1 || !alive.some(function (p) { return !p.bot; });
@@ -708,6 +716,8 @@ document.addEventListener('DOMContentLoaded', function () {
       updateSpectatorIndicator();
     }
     if (!inField && (key === 32 || (key >= 37 && key <= 40)) && swallowsGameKeys(target)) event.preventDefault();
+    // M cambia el sonido en cualquier escena (en la partida no hay botón a la vista)
+    if (key === 77 && !inField && !event.repeat) { cycleSound(); return; }
 
     // No permitir controles si se está mirando
     if (isSpectating) return;
@@ -1249,6 +1259,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (t > 0 && t !== lastPulseSecond) {
       lastPulseSecond = t;
       ui(function () { Backdrop.pulse('#EC4F5A', 0.15); });
+      ui(function () { Sound.play('pulso', { gain: LAST_SECONDS_VOLUME }); });
     }
   }
   function resetTension() {
@@ -1499,6 +1510,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (scene === 'room' || scene === 'final') Scenes.go('game');
       Overlays.countdown(count);
     });
+    ui(function () { Sound.play('pulso'); });
     syncRoomControls();
     updateConfigPanel();
     if (Scenes.current() === 'game') updateHUD();
@@ -1534,6 +1546,11 @@ document.addEventListener('DOMContentLoaded', function () {
       Overlays.roundStart();
       HUD.show();
       Backdrop.setMood('game');
+    });
+    // "¡Ya!" es el pulso de la cuenta, una octava arriba; el ambiente baja durante la partida
+    ui(function () {
+      Sound.play('pulso', { high: true });
+      Sound.setMood('partida');
     });
     updateHUD();
     updateSpectatorIndicator();
@@ -1581,6 +1598,7 @@ document.addEventListener('DOMContentLoaded', function () {
       Scenes.go('game');
       HUD.show();
     });
+    ui(function () { Sound.setMood(roundLive ? 'partida' : 'sala'); });
     updateHUD();
     toast('Mirando la sala ' + data.roomId, 'info');
   });
@@ -1659,6 +1677,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const winners = Array.isArray(data.winners) ? data.winners : [];
     if (Arena) ui(function () { Arena.onRoundEnd({ winnerId: winners.length === 1 ? winners[0] : null }); });
     ui(function () { Backdrop.setMood('game'); }); // sale de tension
+    ui(function () {
+      Sound.play('final');
+      Sound.setMood('sala');
+    });
     clearTimeout(finalTimer);
     finalTimer = setTimeout(function () {
       finalTimer = 0;
@@ -1813,6 +1835,7 @@ document.addEventListener('DOMContentLoaded', function () {
     previewList = [];
     knownPlayerIds = new Set();
     ui(function () { HUD.reset(); });
+    ui(function () { Sound.setMood('sala'); });
     updateSpectatorIndicator();
     updateRoomInfo();
     updatePlayerList();
@@ -2463,6 +2486,33 @@ document.addEventListener('DOMContentLoaded', function () {
   $('closeLeaderboardModal').addEventListener('click', function () {
     ui(function () { Overlays.close(leaderboardModal); });
     if (!window.Overlays) hideElement(leaderboardModal);
+  });
+
+  // Sonido: el botón (lobby y sala) y la tecla M recorren todo, solo efectos y apagado
+  function showSoundMode(mode) {
+    if (!soundButton) return;
+    soundButton.dataset.sound = mode;
+    soundButton.setAttribute('aria-label', SOUND_LABELS[mode]);
+    soundButton.title = SOUND_LABELS[mode] + ' (tecla M)';
+  }
+  function cycleSound() {
+    if (Sound.supported === false) return;
+    const mode = Sound.cycle();
+    showSoundMode(mode);
+    toast(SOUND_LABELS[mode], 'info', 1500);
+  }
+  if (soundButton) {
+    soundButton.hidden = Sound.supported === false;
+    showSoundMode(Sound.mode());
+    soundButton.addEventListener('click', cycleSound);
+  }
+  // Clic de la interfaz: botones, enlaces y opciones. El botón de disparo táctil no cuenta: ya suena el disparo.
+  document.addEventListener('click', function (event) {
+    const target = event.target && event.target.closest
+      ? event.target.closest('button, a[href], select, input[type="radio"], input[type="checkbox"], [role="button"]')
+      : null;
+    if (!target || target.closest('#touchControls')) return;
+    ui(function () { Sound.play('clic'); });
   });
 
   if (coarseQuery) {
