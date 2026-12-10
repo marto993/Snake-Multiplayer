@@ -8,6 +8,7 @@
  *   - window.Scenes / Overlays / Toasts / HUD (js/ui/scenes.js)
  *   - window.PadInput  (js/input/pad.js)    lectura del mando
  *   - window.SoundMix / Sound (js/audio/mix.js, sound.js)  qué suena con cada frame y el audio
+ *     (el fondo de cada pantalla sale de js/audio/score.js y lo toca js/audio/engine.js)
  *
  * Reglas de esta capa (docs/VISUAL_SPEC.md, sección 10):
  *   - Un único requestAnimationFrame siempre vivo. Con partida en curso: Arena.render;
@@ -32,7 +33,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const Motion = window.Motion || null; // sin Motion, las posiciones se aplican al llegar (sin interpolar)
   const PadInput = window.PadInput || null; // sin PadInput, no hay mando
   const SoundMix = window.SoundMix || null; // sin SoundMix, la partida no suena
-  const Sound = window.Sound || { supported: false, cue: noop, play: noop, setMood: noop, mode: function () { return 'off'; }, cycle: function () { return 'off'; } };
+  const Sound = window.Sound || { supported: false, cue: noop, play: noop, setScene: noop, setEnergy: noop, tick: noop, mode: function () { return 'off'; }, cycle: function () { return 'off'; } };
 
   const reportedErrors = new Set();
   function reportOnce(err) {
@@ -59,7 +60,6 @@ document.addEventListener('DOMContentLoaded', function () {
   const DIFFICULTY_NAMES = { easy: 'fácil', medium: 'medio', hard: 'difícil' };
   const BOT_LEVELS = [['easy', 'Fácil'], ['medium', 'Medio'], ['hard', 'Difícil'], ['extreme', 'Extremo']];
   const REMAINS_FADE_MS = 2000;         // los restos de un corte se apagan en sus últimos 2 s
-  const LAST_SECONDS_VOLUME = 0.7;      // el pulso de los últimos 10 s suena más bajo que el de la cuenta regresiva
   const SOUND_LABELS = { all: 'Sonido: efectos y ambiente', sfx: 'Sonido: solo efectos', off: 'Sonido apagado' };
 
   // Mensajes del servidor que llegan en inglés (spec 8.6). Los que ya llegan en español pasan igual.
@@ -1259,7 +1259,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (t > 0 && t !== lastPulseSecond) {
       lastPulseSecond = t;
       ui(function () { Backdrop.pulse('#EC4F5A', 0.15); });
-      ui(function () { Sound.play('pulso', { gain: LAST_SECONDS_VOLUME }); });
+      ui(function () { Sound.tick(); });   // el pulso del segundo; el ritmo de fondo se acomoda a él
     }
   }
   function resetTension() {
@@ -1274,6 +1274,7 @@ document.addEventListener('DOMContentLoaded', function () {
     frenzyOn = true;
     toast('Frenesí: más comida hasta el final', 'info', 3000);
     ui(function () { Backdrop.pulse('#EAC255', 0.25); });
+    ui(function () { Sound.setEnergy(2); });
   }
 
   // ===========================================================================
@@ -1305,6 +1306,7 @@ document.addEventListener('DOMContentLoaded', function () {
   socket.on('disconnect', function () {
     isConnected = false;
     roundLive = false;
+    syncSoundScene();
     if (!sessionReplaced) toast('Se perdió la conexión con el servidor', 'error');
   });
 
@@ -1511,6 +1513,7 @@ document.addEventListener('DOMContentLoaded', function () {
       Overlays.countdown(count);
     });
     ui(function () { Sound.play('pulso'); });
+    syncSoundScene();   // el fondo calla durante la cuenta
     syncRoomControls();
     updateConfigPanel();
     if (Scenes.current() === 'game') updateHUD();
@@ -1547,11 +1550,9 @@ document.addEventListener('DOMContentLoaded', function () {
       HUD.show();
       Backdrop.setMood('game');
     });
-    // "¡Ya!" es el pulso de la cuenta, una octava arriba; el ambiente baja durante la partida
-    ui(function () {
-      Sound.play('pulso', { high: true });
-      Sound.setMood('partida');
-    });
+    // "¡Ya!" es el pulso de la cuenta, una octava arriba, y el primer tiempo del ritmo de la partida
+    ui(function () { Sound.play('pulso', { high: true }); });
+    syncSoundScene();
     updateHUD();
     updateSpectatorIndicator();
     updateRoomInfo();
@@ -1598,7 +1599,7 @@ document.addEventListener('DOMContentLoaded', function () {
       Scenes.go('game');
       HUD.show();
     });
-    ui(function () { Sound.setMood(roundLive ? 'partida' : 'sala'); });
+    syncSoundScene();
     updateHUD();
     toast('Mirando la sala ' + data.roomId, 'info');
   });
@@ -1677,10 +1678,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const winners = Array.isArray(data.winners) ? data.winners : [];
     if (Arena) ui(function () { Arena.onRoundEnd({ winnerId: winners.length === 1 ? winners[0] : null }); });
     ui(function () { Backdrop.setMood('game'); }); // sale de tension
-    ui(function () {
-      Sound.play('final');
-      Sound.setMood('sala');
-    });
+    ui(function () { Sound.play('final'); });
+    syncSoundScene();
     clearTimeout(finalTimer);
     finalTimer = setTimeout(function () {
       finalTimer = 0;
@@ -1835,7 +1834,7 @@ document.addEventListener('DOMContentLoaded', function () {
     previewList = [];
     knownPlayerIds = new Set();
     ui(function () { HUD.reset(); });
-    ui(function () { Sound.setMood('sala'); });
+    syncSoundScene();
     updateSpectatorIndicator();
     updateRoomInfo();
     updatePlayerList();
@@ -2487,6 +2486,25 @@ document.addEventListener('DOMContentLoaded', function () {
     ui(function () { Overlays.close(leaderboardModal); });
     if (!window.Overlays) hideElement(leaderboardModal);
   });
+
+  // Fondo sonoro: cada pantalla tiene su atmósfera (js/audio/score.js). Manda la partida: su ritmo
+  // arranca en "¡Ya!", no al entrar a la escena game, y la cuenta regresiva va en silencio.
+  function soundScene() {
+    const scene = Scenes.current();
+    if (roundLive) return 'game';
+    if (countdownActive) return 'cuenta';
+    if (scene === 'final' || (scene === 'game' && matchFinished)) return 'final';
+    if (scene === 'lobby') return 'lobby';
+    if (scene === 'room' || scene === 'game') return 'room';
+    return 'login';
+  }
+  function syncSoundScene() {
+    ui(function () { Sound.setScene(soundScene()); });
+  }
+  // El fondo cambia cuando empieza el viaje a la pantalla nueva (body[data-scene]), no cuando termina
+  if (window.MutationObserver) {
+    new MutationObserver(syncSoundScene).observe(document.body, { attributes: true, attributeFilter: ['data-scene'] });
+  }
 
   // Sonido: el botón (lobby y sala) y la tecla M recorren todo, solo efectos y apagado
   function showSoundMode(mode) {
