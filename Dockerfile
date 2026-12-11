@@ -1,6 +1,6 @@
 # syntax = docker/dockerfile:1
 
-ARG NODE_VERSION=20.18.0
+ARG NODE_VERSION=26.15.0
 FROM node:${NODE_VERSION}-slim AS base
 
 LABEL fly_launch_runtime="Node.js"
@@ -24,9 +24,9 @@ RUN apt-get update -qq && \
 # Throw-away build stage to reduce size of final image
 FROM base AS build
 
-# Install node modules
+# Install node modules (only production ones: nothing is built, nodemon is for local dev)
 COPY package.json ./
-RUN npm install --production=false
+RUN npm install --omit=dev
 
 # Copy application code
 COPY . .
