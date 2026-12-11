@@ -1,7 +1,7 @@
 {
   "name": "snake-multiplayer",
   "version": "2.0.0",
-  "description": "Snake multiplayer game with rounds and scoring system",
+  "description": "Real-time multiplayer Snake: one-minute matches with shooting, power-ups and bots",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -9,7 +9,7 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=14.0.0"
+    "node": ">=20.0.0"
   },
   "keywords": ["snake", "multiplayer", "game", "socket.io", "realtime"],
   "author": "",
