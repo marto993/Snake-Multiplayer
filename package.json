@@ -9,7 +9,7 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=26.0.0"
   },
   "keywords": ["snake", "multiplayer", "game", "socket.io", "realtime"],
   "author": "",

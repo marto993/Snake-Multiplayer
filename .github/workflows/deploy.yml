@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20 # la misma versión mayor que el Dockerfile
+          node-version: 26 # la misma versión mayor que el Dockerfile
       - run: npm test
 
   deploy:

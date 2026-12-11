@@ -55,7 +55,7 @@ Son tres dependencias de producción: `express`, `socket.io` y `sqlite3`.
 
 ## Instalación
 
-Usa Node.js 20, la versión del `Dockerfile` y de la integración continua.
+Usa Node.js 26 (LTS), la versión del `Dockerfile` y de la integración continua.
 
 ```bash
 git clone https://github.com/marto993/Snake-Multiplayer.git
