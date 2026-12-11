@@ -79,6 +79,21 @@
     tone.connect(master);
     master.connect(limiter);
     limiter.connect(ctx.destination);
+    // En Firefox el limitador se duerme cuando no le entra nada y, al despertar, se come el arranque:
+    // tras un silencio, los primeros 20 ms de un sonido salen 10 dB más bajos (medido: 0,088 contra
+    // 0,268), y lo mismo pasa cuando cambia la cantidad de canales que recibe. Una señal constante e
+    // inaudible lo mantiene despierto, y fijarlo en dos canales evita que se reinicie cuando llega
+    // el primer sonido paneado. Así todos los navegadores suenan igual.
+    try {
+      limiter.channelCountMode = 'explicit';
+      limiter.channelCount = 2;
+    } catch (err) { /* si no deja fijarlos, queda como estaba */ }
+    if (ctx.createConstantSource) {
+      const awake = ctx.createConstantSource();
+      awake.offset.value = 0.00001;
+      awake.connect(limiter);
+      awake.start();
+    }
 
     const dry = ctx.createGain();
     dry.connect(tone);
