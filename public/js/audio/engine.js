@@ -1,18 +1,19 @@
 /*
- * Motor de síntesis: el grafo de Web Audio, las recetas de los ocho sonidos y las atmósferas de
- * fondo. No hay archivos de audio. No decide cuándo suena nada: eso es de js/audio/sound.js
- * (estado y desbloqueo), js/audio/mix.js (efectos de cada frame) y js/audio/score.js (partitura
- * del fondo). Funciona sobre un AudioContext o un OfflineAudioContext (para medirlo sin escucharlo).
+ * Motor de síntesis: el grafo de Web Audio, las recetas de los ocho sonidos y la música de fondo.
+ * No hay archivos de audio. No decide cuándo suena nada: eso es de js/audio/sound.js (estado y
+ * desbloqueo), js/audio/mix.js (efectos de cada frame) y js/audio/score.js (partitura del fondo).
+ * Funciona sobre un AudioContext o un OfflineAudioContext (para medirlo sin escucharlo).
  *
  *   SoundEngine.create(ctx) -> engine
  *   engine.play(name, { gain, pan, high, when })
  *       nombres: disparo, comer, impacto, eliminacion, poder, pulso, final, clic
  *       gain y pan son la mezcla del evento; high (solo pulso): una octava arriba, el "¡Ya!"
- *   engine.setScene(name, when)   la atmósfera de fondo (SoundScore.SCENES); otro nombre o null: silencio.
- *                                 La de la partida (game) arranca su ritmo en ese instante.
+ *   engine.setScene(name, when)   la música de fondo (SoundScore.SCENES); otro nombre o null: silencio.
+ *                                 Entre pantallas con el mismo paso (los menús) el ritmo sigue y solo
+ *                                 cambia el arreglo; si no, arranca en ese instante (la partida).
  *   engine.setEnergy(level)       intensidad del ritmo de la partida: 1 normal, 2 frenesí
- *   engine.tick(when)             un pulso de los últimos 10 s: desde el primero, el ritmo deja de
- *                                 correr solo y cada pulso trae su medio compás
+ *   engine.tick(when)             un pulso de los últimos 10 s: desde el primero, el ritmo de la partida
+ *                                 deja de correr solo y cada pulso trae su medio compás
  *   engine.pump(until)            agenda el fondo hasta esa hora del contexto (sound.js lo llama seguido)
  *   engine.fade(on)               sube o baja el volumen general sin chasquido
  *
@@ -31,8 +32,6 @@
   const REVERB_SECONDS = 2.4;   // largo de la cola
   const REVERB_LEVEL = 0.6;
   const AMBIENCE_LEVEL = 0.58;  // el fondo entero, debajo de los efectos
-  const BEAT_LEVEL = 1.4;       // el ritmo de la partida dentro del fondo
-  const INTRO_BARS = 2;         // la partida arranca con dos compases solo de golpe y bajo
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function vary(pct) { return 1 + (Math.random() * 2 - 1) * pct; }
@@ -325,12 +324,12 @@
     }
 
     // ===========================================================================================
-    // Fondo: una atmósfera por pantalla (SoundScore.SCENES). Ningún sonido es continuo: todo son
-    // notas que empiezan y se apagan solas, así que cambiar de atmósfera es dejar de agendar una
-    // y empezar a agendar otra, con un fundido corto de la que se va.
+    // Fondo: la música de cada pantalla (SoundScore). Ningún sonido es continuo: todo son notas que
+    // empiezan y se apagan solas, así que cambiar de pantalla es cambiar qué compás se agenda, con
+    // un fundido corto de lo que venía sonando.
     // ===========================================================================================
     let sceneName = null;
-    let live = null;      // la atmósfera que suena: su definición, sus salidas y su agenda
+    let live = null;      // la música que suena: su definición, sus salidas y su reloj
     let energy = 1;
 
     // Una salida del fondo: paneo -> seco de la escena, y su envío a la cola de la escena
@@ -356,64 +355,66 @@
       name = def ? name : null;
       if (name === sceneName) return;
       const t = Math.max(ctx.currentTime, when || 0);
-      if (live) retire(live, t);
+      const old = live;
+      if (old) retire(old, t);
       sceneName = name;
       live = null;
       energy = 1;
       if (!def) return;
 
-      const s = { def: def, dry: gain(0), wet: gain(0), noteNext: null, pingNext: Infinity, beat: null, outs: null };
+      const s = { name: name, def: def, dry: gain(0), wet: gain(0), beat: null, outs: null };
       s.dry.connect(ambDry);
       s.wet.connect(ambWet);
-      // El ritmo entra de golpe, con el "¡Ya!"; las notas largas, con un fundido
-      const rise = def.beat ? 0.01 : 0.6;
-      s.dry.gain.setTargetAtTime(def.level, t, rise);
-      s.wet.gain.setTargetAtTime(def.level, t, rise);
-      if (def.notes) s.noteNext = def.notes.map(function (v) { return t + v.at; });
-      if (def.pings) s.pingNext = t + def.pings.at;
-      if (def.beat) {
-        s.beat = { next: t, step: 0, bar: 0, key: '', byStep: null, clocked: false, half: 0 };
-        // Las salidas del ritmo se arman una vez: el golpe y el bajo casi secos y al centro
-        s.outs = {
-          golpe: ambOut(s, 0.04, 0),
-          bajo: ambOut(s, 0.06, 0),
-          tic: [ambOut(s, 0.1, -0.25), ambOut(s, 0.1, 0.25)],
-          blip: [ambOut(s, 0.45, -0.35), ambOut(s, 0.45, 0.35)]
-        };
+      // Si lo que sonaba iba al mismo paso (de un menú a otro), el reloj sigue: el compás no se corta
+      const carried = !!old && old.def.step === def.step && !old.beat.clocked;
+      s.dry.gain.setTargetAtTime(def.level, t, carried ? 0.08 : 0.02);
+      s.wet.gain.setTargetAtTime(def.level, t, carried ? 0.08 : 0.02);
+      s.beat = { next: t + (def.delay || 0), step: 0, bar: 0, key: '', byStep: null, clocked: false, half: 0 };
+      // El golpe y el bajo van casi secos y al centro; lo demás, abierto y con más cola
+      s.outs = {
+        golpe: ambOut(s, 0.04, 0),
+        bajo: ambOut(s, 0.06, 0),
+        tic: [ambOut(s, 0.1, -0.25), ambOut(s, 0.1, 0.25)],
+        blip: [ambOut(s, 0.45, -0.35), ambOut(s, 0.45, 0.35)],
+        pad: [ambOut(s, 0.6, -0.3), ambOut(s, 0.6, 0.3)]
+      };
+      if (carried) {
+        s.beat.next = old.beat.next;
+        s.beat.step = old.beat.step;
+        s.beat.bar = old.beat.bar;
+        // A mitad de compás, el acorde largo del arreglo nuevo entra ya, por lo que queda del compás
+        const left = Score.BAR_STEPS - s.beat.step;
+        if (s.beat.step > 0 && left > 2) {
+          Score.bar(name, s.beat.bar, 1).forEach(function (e) {
+            if (e.voice === 'pad') padNote(s, t, e.hz, left * def.step, e.level);
+          });
+        }
       }
       live = s;
     }
 
-    // Nota larga: crece, se apaga sola. Un segundo seno apenas desafinado le da un vaivén lento;
-    // la octava, un poco de aire.
-    function longNote(s, t, v) {
-      const attack = s.def.attack, tail = s.def.tail;
-      const life = attack + tail * 5.5;
+    // Acorde largo: va por debajo del ritmo y respira con él. Crece al empezar el compás y se apaga
+    // antes de que termine, así no queda un tono fijo de fondo. Un segundo seno apenas desafinado
+    // le da un vaivén lento; la octava, un poco de aire.
+    function padNote(s, t, hz, dur, level) {
       const g = gain(0);
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.11, t + attack);
-      g.gain.setTargetAtTime(0, t + attack, tail);
-      [[v.f, 1], [v.f * 1.0015, 0.3], [v.f * 2, 0.1]].forEach(function (part) {
-        const o = osc('sine', t, life);
+      g.gain.linearRampToValueAtTime(0.045 * level, t + 0.45);
+      g.gain.setTargetAtTime(0, t + Math.max(0.5, dur * 0.6), 0.35);
+      [[hz, 1], [hz * 1.0015, 0.3], [hz * 2, 0.1]].forEach(function (part) {
+        const o = osc('sine', t, dur + 2.4);
         o.frequency.value = part[0];
         const og = gain(part[1]);
         o.connect(og);
         og.connect(g);
       });
-      g.connect(ambOut(s, 0.8, v.pan));
+      g.connect(s.outs.pad[Math.round(hz) % 2]);
     }
 
-    // Eco de sonar: una nota corta que rebota cuatro veces, de un lado al otro y cada vez más lejos
-    function sonar(s, t, hz) {
-      for (let i = 0; i < 4; i++) {
-        ping(t + i * 0.36, hz, 0.5, 0.09 * Math.pow(0.5, i), ambOut(s, 0.6, i % 2 ? 0.5 : -0.5));
-      }
-    }
-
-    // Una voz del ritmo de la partida
+    // Una voz del compás (el nivel de la pantalla, def.level, lo ponen las salidas de la escena).
+    // Los graves casi no se oyen en parlantes chicos: cada voz grave lleva algo en los medios.
     function beatVoice(s, t, e) {
-      const level = e.level * BEAT_LEVEL;
-      // Los graves casi no se oyen en parlantes chicos: cada voz grave lleva algo en los medios
+      const level = e.level;
       if (e.voice === 'golpe') {
         thump(t, 150, 52, 0.085, 0.36 * level, s.outs.golpe);
         hiss(t, 0.014, 'bandpass', 1100, 1.5, 0.001, 0.5 * level, s.outs.golpe);   // el toque del golpe
@@ -432,58 +433,45 @@
         hiss(t, 0.035, 'bandpass', 3800, 1.2, 0.001, 0.5 * level, s.outs.tic[e.step % 4 === 2 ? 1 : 0]);
       } else if (e.voice === 'blip') {
         ping(t, e.hz, 0.2, 0.2 * level, s.outs.blip[e.step % 2]);
+      } else if (e.voice === 'pad') {
+        padNote(s, t, e.hz, e.steps * s.def.step, level);
       }
     }
 
-    // El paso del ritmo que toca en `at`: los dos primeros compases son el arranque
+    // El paso que toca en `at`. Los primeros compases de la partida (intro) son su arranque.
     function beatStep(s, at) {
       const b = s.beat;
-      const level = b.bar < INTRO_BARS ? 0 : energy;
+      const level = b.bar < (s.def.intro || 0) ? 0 : energy;
       const key = b.bar + ':' + level;
       if (b.key !== key) {
         b.key = key;
         b.byStep = {};
-        Score.bar(b.bar, level).forEach(function (e) { (b.byStep[e.step] = b.byStep[e.step] || []).push(e); });
+        Score.bar(s.name, b.bar, level).forEach(function (e) { (b.byStep[e.step] = b.byStep[e.step] || []).push(e); });
       }
       const events = b.byStep[b.step];
       if (events) for (let i = 0; i < events.length; i++) beatVoice(s, at, events[i]);
     }
 
-    // Agenda lo que empieza antes de `until`. Si quien llama se atrasó (pestaña en segundo plano),
-    // lo vencido se saltea en vez de sonar todo junto, y el ritmo sigue en hora.
+    // Agenda los pasos que empiezan antes de `until`. Si quien llama se atrasó (pestaña en segundo
+    // plano), lo vencido se saltea en vez de sonar todo junto, y el ritmo sigue en hora.
     function pump(until) {
       const s = live;
-      if (!s) return;
-      const t = ctx.currentTime;
-      if (s.noteNext) {
-        s.def.notes.forEach(function (v, i) {
-          while (s.noteNext[i] < until) {
-            if (s.noteNext[i] > t - 0.2) longNote(s, Math.max(t, s.noteNext[i]), v);
-            s.noteNext[i] += Math.max(2, v.every);
-          }
-        });
-      }
-      while (s.pingNext < until) {
-        const p = s.def.pings;
-        if (s.pingNext > t - 0.2) sonar(s, Math.max(t, s.pingNext), p.notes[Math.floor(Math.random() * p.notes.length)]);
-        s.pingNext += Math.max(2, p.every[0] + Math.random() * (p.every[1] - p.every[0]));
-      }
+      if (!s || s.beat.clocked) return;
       const b = s.beat;
-      if (b && !b.clocked) {
-        while (b.next < until) {
-          if (b.next > t - 0.03) beatStep(s, Math.max(t, b.next));
-          b.next += Score.STEP_SECONDS;
-          if (++b.step === Score.BAR_STEPS) { b.step = 0; b.bar++; }
-        }
+      const t = ctx.currentTime;
+      while (b.next < until) {
+        if (b.next > t - 0.03) beatStep(s, Math.max(t, b.next));
+        b.next += s.def.step;
+        if (++b.step === Score.BAR_STEPS) { b.step = 0; b.bar++; }
       }
     }
 
-    // Últimos 10 s: los pulsos llegan del servidor y no caen justo sobre el ritmo, que arrancó un
-    // minuto antes. Desde el primero, el ritmo deja de correr solo: cada pulso es el tiempo fuerte
-    // y trae el medio compás que le sigue (sin golpe ni bajo encima del pulso).
+    // Últimos 10 s de la partida: los pulsos llegan del servidor y no caen justo sobre el ritmo,
+    // que arrancó un minuto antes. Desde el primero, el ritmo deja de correr solo: cada pulso es el
+    // tiempo fuerte y trae el medio compás que le sigue (sin golpe ni bajo encima del pulso).
     function tick(when) {
       const s = live;
-      if (!s || !s.beat) return;
+      if (!s || s.name !== 'game') return;
       const b = s.beat;
       const t = Math.max(ctx.currentTime + 0.003, when || 0);
       if (!b.clocked) {
@@ -491,7 +479,7 @@
         b.half = 0;
         if (b.step >= Score.BAR_STEPS / 2) b.bar++;   // el compás en curso ya pasó la mitad: sigue el próximo
       }
-      Score.half(b.bar, b.half, 2).forEach(function (e) { beatVoice(s, t + e.step * Score.STEP_SECONDS, e); });
+      Score.half(b.bar, b.half, 2).forEach(function (e) { beatVoice(s, t + e.step * s.def.step, e); });
       b.half ^= 1;
       if (!b.half) b.bar++;
     }

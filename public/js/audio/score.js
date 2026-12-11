@@ -1,31 +1,36 @@
 /*
- * Partitura del ambiente: qué suena de fondo en cada pantalla. No toca Web Audio: la toca
- * js/audio/engine.js. También carga en Node, para las pruebas (test/score.test.js).
+ * Partitura del fondo: la música de cada pantalla. No toca Web Audio: la toca js/audio/engine.js.
+ * También carga en Node, para las pruebas (test/score.test.js).
  *
- *   SoundScore.SCENES[nombre]   la atmósfera de cada pantalla: login, lobby, room, final y game
- *       notes: notas largas y sueltas. Cada una vuelve con su propio período (every, en segundos)
- *         y, como los períodos no coinciden, la combinación no se repite. at: cuándo entra por
- *         primera vez. attack y tail: cuánto tarda en crecer y con qué constante se apaga.
- *       pings (solo la sala): un eco de sonar cada tantos segundos (every: mínimo y máximo).
- *       beat (solo la partida): el fondo es el ritmo de bar().
- *   SoundScore.bar(n, energy) -> [{ step, voice, level, hz }]
- *       el compás n de la partida: 16 pasos de STEP_SECONDS, ordenados. energy: 0 el arranque,
- *       1 normal, 2 el frenesí. Voces: golpe (los cuatro tiempos), bajo (entre los tiempos, con
- *       su nota en hz), tic y blip (el motivo, con su nota en hz).
- *   SoundScore.half(n, half, energy) -> lo mismo para el medio compás (half: 0 o 1) que sigue a
- *       un pulso de los últimos 10 s: pasos 1 a 7, sin nada en el pulso mismo
+ *   SoundScore.SCENES[nombre] -> { step, level, delay, intro }
+ *       las pantallas con música: login, lobby, room, final y game. step: cuánto dura un paso, en
+ *       segundos (16 pasos por compás). Los menús comparten el paso, así al cambiar de pantalla el
+ *       ritmo sigue y solo cambia el arreglo; la partida va más rápido. delay: segundos de espera
+ *       antes de empezar. intro: compases de arranque (energía 0) antes del ritmo completo.
+ *   SoundScore.bar(scene, n, energy) -> [{ step, voice, level, hz, steps }]
+ *       el compás n de esa pantalla, ordenado por paso; una pantalla sin música da []. Voces: golpe,
+ *       bajo, tic, blip (notas cortas) y pad (acorde largo; steps: cuántos pasos dura). bajo, blip
+ *       y pad llevan su nota en hz. energy solo cuenta en la partida: 0 el arranque, 1 normal,
+ *       2 el frenesí.
+ *   SoundScore.half(n, half, energy) -> el medio compás de la partida (half: 0 o 1) que sigue a un
+ *       pulso de los últimos 10 s: pasos 1 a 7, sin nada en el pulso mismo
  *
  * Todo sale de la pentatónica mayor de la (la, si, do#, mi, fa#), la misma de los efectos, así
- * cualquier efecto cae bien sobre cualquier fondo.
+ * cualquier efecto cae bien sobre cualquier fondo. El bajo recorre la, fa#, si, mi: cambia cada dos
+ * compases y vuelve a empezar a los ocho.
  */
 (function (global) {
   'use strict';
 
-  // 120 por minuto: dos tiempos por segundo, así el pulso de los últimos 10 s cae justo en un tiempo
-  const STEP_SECONDS = 0.125;
   const BAR_STEPS = 16;
   const PENTA = [440, 493.88, 554.37, 659.25, 739.99];
-  const ROOTS = [110, 92.5, 123.47, 82.41];   // la, fa#, si, mi: el bajo cambia cada dos compases
+  const ROOTS = [110, 92.5, 123.47, 82.41];          // la, fa#, si, mi
+  const FIFTHS = [164.81, 138.59, 185.0, 123.47];    // la quinta de cada una
+  // El acorde largo que acompaña a cada nota del bajo (dos notas, en el registro medio)
+  const PADS = [[277.18, 329.63], [220.0, 277.18], [246.94, 369.99], [246.94, 329.63]];
+  // Sala de espera: el bajo no se mueve del la y el acorde queda sin resolver
+  const ROOM_PADS = [[220.0, 329.63], [246.94, 329.63]];
+  const SONAR = [880, 1108.73, 1318.51];
   // Ritmos del motivo de blips: en qué pasos del compás suena
   const CELLS = [
     [0, 3, 6, 10, 12],
@@ -35,53 +40,13 @@
   ];
 
   const SCENES = {
-    // Llegada: pocas notas, quintas abiertas
-    login: {
-      level: 1, attack: 3, tail: 2.2,
-      notes: [
-        { f: 220.0, every: 21.7, at: 1.0, pan: -0.4 },
-        { f: 329.63, every: 27.1, at: 6.5, pan: 0.4 },
-        { f: 440.0, every: 33.4, at: 13.0, pan: 0 }
-      ]
-    },
-    // Menú: el acorde completo, calmo
-    lobby: {
-      level: 1, attack: 3, tail: 2.2,
-      notes: [
-        { f: 220.0, every: 23.3, at: 1.0, pan: -0.5 },
-        { f: 329.63, every: 19.7, at: 4.2, pan: 0.35 },
-        { f: 440.0, every: 21.1, at: 7.3, pan: -0.2 },
-        { f: 277.18, every: 29.9, at: 9.5, pan: 0.55 },
-        { f: 659.25, every: 26.9, at: 12.1, pan: 0.1 },
-        { f: 369.99, every: 31.3, at: 15.0, pan: -0.4 },
-        { f: 493.88, every: 37.1, at: 20.4, pan: 0.3 }
-      ]
-    },
-    // Sala de espera: sin la tercera el acorde queda en suspenso, y cada tanto pasa un eco de sonar
-    room: {
-      level: 1.25, attack: 3, tail: 2.2,
-      notes: [
-        { f: 220.0, every: 17.9, at: 0.8, pan: -0.45 },
-        { f: 246.94, every: 23.9, at: 5.6, pan: 0.4 },
-        { f: 329.63, every: 20.3, at: 10.2, pan: -0.15 },
-        { f: 369.99, every: 28.7, at: 14.4, pan: 0.5 }
-      ],
-      pings: { at: 3.5, every: [6, 11], notes: [880, 1108.73, 1318.51] }
-    },
-    // Final: el mismo acorde una octava arriba, con notas más cortas y seguidas
-    final: {
-      level: 1, attack: 2, tail: 1.8,
-      notes: [
-        { f: 659.25, every: 9.7, at: 1.2, pan: 0.3 },
-        { f: 440.0, every: 11.3, at: 2.6, pan: -0.4 },
-        { f: 554.37, every: 13.1, at: 4.3, pan: 0.5 },
-        { f: 880.0, every: 12.7, at: 5.9, pan: -0.2 },
-        { f: 739.99, every: 15.9, at: 7.4, pan: 0.15 },
-        { f: 493.88, every: 17.3, at: 9.6, pan: -0.5 }
-      ]
-    },
-    // Partida: ritmo
-    game: { level: 1, beat: true }
+    // Los menús: 100 por minuto, relajado. La partida: 120, dos tiempos por segundo, así el pulso
+    // de los últimos 10 s cae justo en un tiempo.
+    login: { step: 0.15, level: 1.5 },
+    lobby: { step: 0.15, level: 1.3 },
+    room: { step: 0.15, level: 1.3 },
+    final: { step: 0.15, level: 1.1, delay: 2.4 },   // deja sonar el arpegio del final
+    game: { step: 0.125, level: 1.4, intro: 2 }
   };
 
   // Azar repetible (mulberry32): el mismo compás sale siempre igual
@@ -111,26 +76,77 @@
     return { cell: cell, notes: notes };
   }
 
-  function bar(n, energy) {
-    n = Math.max(0, Math.floor(n) || 0);
-    energy = energy >= 2 ? 2 : (energy >= 1 ? 1 : 0);
-    const pair = Math.floor(n / 2);
-    const events = [];
-    const add = function (step, voice, level, hz) {
-      const e = { step: step, voice: voice, level: level };
-      if (hz) e.hz = hz;
-      events.push(e);
-    };
+  // Cada estilo escribe su compás con add(step, voice, level, hz, steps)
+  const STYLES = {
+    // Entrada: lo mínimo. Un golpe, dos notas de bajo y una sola nota larga.
+    login: function (n, energy, add) {
+      const k = Math.floor(n / 2) % ROOTS.length;
+      add(0, 'pad', 0.8, PADS[k][1], BAR_STEPS);
+      add(0, 'golpe', 0.8);
+      add(0, 'bajo', 1, ROOTS[k]);
+      add(10, 'bajo', 0.7, ROOTS[k]);
+    },
 
-    // Golpe: los cuatro tiempos (en el arranque, solo el primero y el tercero)
-    (energy === 0 ? [0, 8] : [0, 4, 8, 12]).forEach(function (step) { add(step, 'golpe', step % 8 === 0 ? 1 : 0.6); });
+    // Menú: el ritmo completo, relajado. Golpe en el uno y a contratiempo, tic en el dos y el
+    // cuatro, un bajo que canta y el motivo de notas.
+    lobby: function (n, energy, add) {
+      const pair = Math.floor(n / 2), k = pair % ROOTS.length;
+      PADS[k].forEach(function (hz) { add(0, 'pad', 1, hz, BAR_STEPS); });
+      add(0, 'golpe', 1);
+      add(10, 'golpe', 0.8);
+      [2, 6, 10, 14].forEach(function (step) { add(step, 'tic', 0.4); });
+      add(4, 'tic', 1);
+      add(12, 'tic', 1);
+      add(0, 'bajo', 1, ROOTS[k]);
+      add(6, 'bajo', 0.7, ROOTS[k]);
+      add(10, 'bajo', 0.8, FIFTHS[k]);
+      if (n % 2 === 1) add(14, 'bajo', 0.6, ROOTS[(k + 1) % ROOTS.length]);   // anticipa la nota que viene
+      motif(pair).notes.forEach(function (note) { add(note.step, 'blip', note.step % 4 === 0 ? 0.85 : 0.7, note.hz); });
+    },
 
-    // Bajo: entre los tiempos. Al cerrar cada par, una nota de paso anticipa la que viene.
-    const root = ROOTS[pair % ROOTS.length];
-    [2, 6, 10, 14].forEach(function (step) { add(step, 'bajo', 1, root); });
-    if (n % 2 === 1) add(15, 'bajo', 0.6, ROOTS[(pair + 1) % ROOTS.length]);
+    // Sala de espera: el bajo insiste en el la, los tics corren como un reloj y, compás por medio,
+    // un eco de sonar rebota cada vez más bajo.
+    room: function (n, energy, add) {
+      const pair = Math.floor(n / 2);
+      ROOM_PADS[pair % ROOM_PADS.length].forEach(function (hz) { add(0, 'pad', 1, hz, BAR_STEPS); });
+      add(0, 'golpe', 1);
+      add(8, 'golpe', 0.7);
+      for (let step = 1; step < BAR_STEPS; step++) {
+        if (step % 2 === 1) add(step, 'tic', 0.3);
+        else if (step % 4 === 2) add(step, 'tic', 0.55);
+      }
+      [[0, 1], [6, 0.7], [8, 0.8], [14, 0.6]].forEach(function (b) { add(b[0], 'bajo', b[1], ROOTS[0]); });
+      if (n % 2 === 0) {
+        const hz = SONAR[Math.floor(rng(pair * 104729 + 5)() * SONAR.length)];
+        [[0, 0.7], [3, 0.4], [6, 0.22], [9, 0.12]].forEach(function (b) { add(b[0], 'blip', b[1], hz); });
+      }
+    },
 
-    if (energy >= 1) {
+    // Final: el del menú con más rebote y todo una octava arriba
+    final: function (n, energy, add) {
+      const pair = Math.floor(n / 2), k = pair % ROOTS.length;
+      PADS[k].forEach(function (hz) { add(0, 'pad', 1, hz * 2, BAR_STEPS); });
+      add(0, 'golpe', 1);
+      add(6, 'golpe', 0.7);
+      add(10, 'golpe', 0.85);
+      [0, 2, 6, 8, 10, 14].forEach(function (step) { add(step, 'tic', 0.5); });
+      add(4, 'tic', 1);
+      add(12, 'tic', 1);
+      add(0, 'bajo', 1, ROOTS[k]);
+      add(6, 'bajo', 0.7, FIFTHS[k]);
+      add(10, 'bajo', 0.85, ROOTS[k]);
+      add(14, 'bajo', 0.6, FIFTHS[k]);
+      motif(pair).notes.forEach(function (note) { add(note.step, 'blip', note.step % 4 === 0 ? 0.9 : 0.75, note.hz * 2); });
+    },
+
+    // Partida: empuja. Golpe en los cuatro tiempos, bajo entre ellos, tics y el motivo.
+    game: function (n, energy, add) {
+      const pair = Math.floor(n / 2), k = pair % ROOTS.length;
+      // En el arranque, el golpe marca solo el primer tiempo y el tercero
+      (energy === 0 ? [0, 8] : [0, 4, 8, 12]).forEach(function (step) { add(step, 'golpe', step % 8 === 0 ? 1 : 0.6); });
+      [2, 6, 10, 14].forEach(function (step) { add(step, 'bajo', 1, ROOTS[k]); });
+      if (n % 2 === 1) add(15, 'bajo', 0.6, ROOTS[(k + 1) % ROOTS.length]);   // nota de paso hacia la que viene
+      if (energy === 0) return;
       // Tic: corcheas, más marcadas entre los tiempos; en el frenesí, semicorcheas
       for (let step = 0; step < BAR_STEPS; step++) {
         if (step % 2 === 1) { if (energy === 2) add(step, 'tic', 0.4); }
@@ -146,16 +162,27 @@
         });
       }
     }
+  };
 
+  function bar(scene, n, energy) {
+    const style = Object.prototype.hasOwnProperty.call(STYLES, scene) ? STYLES[scene] : null;
+    if (!style) return [];
+    const events = [];
+    style(Math.max(0, Math.floor(n) || 0), energy >= 2 ? 2 : (energy >= 1 ? 1 : 0), function (step, voice, level, hz, steps) {
+      const e = { step: step, voice: voice, level: level };
+      if (hz) e.hz = hz;
+      if (steps) e.steps = steps;
+      events.push(e);
+    });
     return events.sort(function (a, b) { return a.step - b.step; });
   }
 
   function half(n, h, energy) {
     const from = (h ? 1 : 0) * (BAR_STEPS / 2);
-    return bar(n, energy)
+    return bar('game', n, energy)
       .filter(function (e) { return e.step > from && e.step < from + BAR_STEPS / 2; })
       .map(function (e) { return Object.assign({}, e, { step: e.step - from }); });
   }
 
-  global.SoundScore = { STEP_SECONDS: STEP_SECONDS, BAR_STEPS: BAR_STEPS, SCENES: SCENES, bar: bar, half: half };
+  global.SoundScore = { BAR_STEPS: BAR_STEPS, SCENES: SCENES, bar: bar, half: half };
 })(typeof window !== 'undefined' ? window : this);
