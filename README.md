@@ -47,15 +47,15 @@ El sonido también se sintetiza en el navegador, con Web Audio y sin archivos de
 | Parte | Con qué |
 |---|---|
 | Servidor | Node.js, Express y Socket.IO |
-| Datos | SQLite |
+| Datos | SQLite, con el módulo `node:sqlite` de Node |
 | Cliente | JavaScript sin framework ni paso de build, Canvas 2D y Web Audio |
 | Deploy | Fly.io, con GitHub Actions |
 
-Son tres dependencias de producción: `express`, `socket.io` y `sqlite3`.
+Son dos dependencias de producción: `express` y `socket.io`. La base usa `node:sqlite`, que viene con Node, así que no hay módulos nativos que compilar.
 
 ## Instalación
 
-Usa Node.js 20, la versión del `Dockerfile` y de la integración continua.
+Usa Node.js 26 (LTS), la versión del `Dockerfile` y de la integración continua.
 
 ```bash
 git clone https://github.com/marto993/Snake-Multiplayer.git
@@ -81,9 +81,9 @@ Cada estado viaja comprimido: como se parece mucho al anterior, pasa de unos 4,7
 
 ```
 Snake-Multiplayer/
-├── index.js            # servidor: salas, bucle del juego, bots, base de datos
+├── index.js            # servidor: salas, bucle del juego, bots
 ├── game/               # reglas puras: niveles, proyectiles, rutas, bots, resultado
-├── lib/                # archivos estáticos comprimidos y política de seguridad
+├── lib/                # estadísticas en SQLite, archivos estáticos comprimidos y seguridad
 ├── public/
 │   ├── index.html      # marcado de las escenas
 │   ├── SnakeGame.js    # cliente: red, estado, controles
@@ -99,7 +99,7 @@ Snake-Multiplayer/
 
 ### Base de datos
 
-Una sola tabla. En desarrollo el archivo es `game_stats.db`, en la raíz; en producción, `/app/data/game_stats.db`, sobre un volumen persistente.
+Una sola tabla, definida en `lib/stats.js`. En desarrollo el archivo es `game_stats.db`, en la raíz; en producción, `/app/data/game_stats.db`, sobre un volumen persistente.
 
 ```sql
 players (

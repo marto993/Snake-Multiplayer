@@ -4,3 +4,5 @@
 .env
 Dockerfile
 fly.toml
+# La base local de desarrollo (en producción vive en el volumen /app/data)
+*.db
