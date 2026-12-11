@@ -5,12 +5,12 @@
  *   Sound.cue({ name, gain, pan })      un sonido de SoundMix.frame
  *   Sound.play(name, { gain, pan, high })
  *       nombres: disparo, comer, impacto, eliminacion, poder, pulso, final, clic
- *   Sound.setScene(name)                la atmósfera de fondo: login, lobby, room, game o final;
+ *   Sound.setScene(name)                la música de fondo: login, lobby, room, game o final;
  *                                       cualquier otro nombre es silencio (la cuenta regresiva)
  *   Sound.setEnergy(level)              intensidad del ritmo de la partida: 1 normal, 2 frenesí
  *   Sound.tick()                        pasó un segundo de los últimos 10: suena el pulso y el
  *                                       ritmo de la partida se acomoda a él
- *   Sound.mode() -> 'all' | 'sfx' | 'off'      todo, solo efectos (sin fondo), apagado
+ *   Sound.mode() -> 'all' | 'sfx' | 'off'      todo, solo efectos (sin música), apagado
  *   Sound.cycle() -> mode               pasa al modo siguiente y lo guarda en localStorage
  *   Sound.supported                     false si el navegador no tiene Web Audio (todo lo demás no hace nada)
  *   Sound.stats() -> { mode, scene, context, played }   (diagnóstico)

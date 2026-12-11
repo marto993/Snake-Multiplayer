@@ -26,7 +26,7 @@
   const PAN_MINE = 0.25;     // lo propio se abre poco: sigue a mi serpiente sin irse del centro
   const PAN_OTHERS = 0.7;
   const ORDER = ['disparo', 'comer', 'impacto', 'eliminacion', 'poder'];
-  const MODES = ['all', 'sfx', 'off'];   // todo, solo efectos (sin ambiente), apagado
+  const MODES = ['all', 'sfx', 'off'];   // todo, solo efectos (sin música), apagado
 
   // De la posición en el mundo al paneo; sin posición o sin ancho, al centro
   function pan(x, width, scale) {

@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const DIFFICULTY_NAMES = { easy: 'fácil', medium: 'medio', hard: 'difícil' };
   const BOT_LEVELS = [['easy', 'Fácil'], ['medium', 'Medio'], ['hard', 'Difícil'], ['extreme', 'Extremo']];
   const REMAINS_FADE_MS = 2000;         // los restos de un corte se apagan en sus últimos 2 s
-  const SOUND_LABELS = { all: 'Sonido: efectos y ambiente', sfx: 'Sonido: solo efectos', off: 'Sonido apagado' };
+  const SOUND_LABELS = { all: 'Sonido: efectos y música', sfx: 'Sonido: solo efectos', off: 'Sonido apagado' };
 
   // Mensajes del servidor que llegan en inglés (spec 8.6). Los que ya llegan en español pasan igual.
   const SERVER_ERRORS_ES = {
@@ -2487,7 +2487,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!window.Overlays) hideElement(leaderboardModal);
   });
 
-  // Fondo sonoro: cada pantalla tiene su atmósfera (js/audio/score.js). Manda la partida: su ritmo
+  // Música de fondo: cada pantalla tiene la suya (js/audio/score.js). Manda la partida: su ritmo
   // arranca en "¡Ya!", no al entrar a la escena game, y la cuenta regresiva va en silencio.
   function soundScene() {
     const scene = Scenes.current();
