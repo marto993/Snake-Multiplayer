@@ -18,7 +18,7 @@ El código está en `public/js/audio/`, repartido en cuatro archivos. Dos son l�
 
 ## Los ocho efectos
 
-Cada efecto es una función de `PATCHES` (`public/js/audio/engine.js:186`). Las frecuencias y tiempos son los del código.
+Cada efecto es una función de `PATCHES` (`public/js/audio/engine.js:201`). Las frecuencias y tiempos son los del código.
 
 - **Disparo** (`disparo`). Al disparar, con o sin abanico. Ruido de banda angosta y un seno tenue que bajan juntos de 2900 a 620 Hz en 170 ms, con un golpe grave corto. La altura varía un 5 % al azar para que dos disparos seguidos no suenen idénticos.
 - **Comer** (`comer`). Cuando come la serpiente propia. Un seno que sube de 546 a 880 Hz en 55 ms y se apaga en 160 ms. Siempre la misma nota.
@@ -71,13 +71,13 @@ La partitura está en `public/js/audio/score.js`. `SoundScore.bar(scene, n, ener
 
 El bajo recorre la, fa#, si y mi: cambia cada dos compases y vuelve a empezar a los ocho. El motivo de notas se elige con azar repetible a partir del número de par de compases, así cada par tiene el suyo y el mismo compás suena siempre igual. Va de 220 a 740 Hz, por debajo de la nota de comer (880 Hz), para que no se confundan.
 
-En los menús, un acorde largo acompaña cada compás por debajo del ritmo. Crece al empezar el compás y se apaga antes de que termine (`padNote`, `public/js/audio/engine.js:399`), así no queda un tono fijo de fondo.
+En los menús, un acorde largo acompaña cada compás por debajo del ritmo. Crece al empezar el compás y se apaga antes de que termine (`padNote`, `public/js/audio/engine.js:414`), así no queda un tono fijo de fondo.
 
-**De un menú a otro el ritmo no se corta.** Los cuatro menús comparten el paso (0,15 s). Al cambiar de pantalla, el reloj del compás sigue y solo cambia el arreglo (`setScene`, `public/js/audio/engine.js:353`). La música del final espera 2,4 s para dejar sonar el arpegio.
+**De un menú a otro el ritmo no se corta.** Los cuatro menús comparten el paso (0,15 s). Al cambiar de pantalla, el reloj del compás sigue y solo cambia el arreglo (`setScene`, `public/js/audio/engine.js:368`). La música del final espera 2,4 s para dejar sonar el arpegio.
 
 **La partida.** El ritmo arranca en el mismo instante que "¡Ya!". Los dos primeros compases (4 s, lo que dura el escudo al nacer más un segundo) son solo golpe y bajo. Con el frenesí (`gameState.frenzy`), los tics pasan a semicorcheas y se suma un segundo motivo.
 
-**Los últimos 10 segundos.** El pulso de cada segundo llega del servidor por la red; el ritmo arrancó un minuto antes y corre con el reloj del audio. No se midió cuánto se separan, pero no hay nada que los mantenga juntos. Por eso, desde el primer pulso el ritmo deja de correr solo: cada pulso es el tiempo fuerte y trae el medio compás que le sigue, sin golpe ni bajo encima del pulso (`tick`, `public/js/audio/engine.js:472`, y `SoundScore.half`). El paso de la partida es 0,125 s para que ocho pasos sean un segundo.
+**Los últimos 10 segundos.** El pulso de cada segundo llega del servidor por la red; el ritmo arrancó un minuto antes y corre con el reloj del audio. No se midió cuánto se separan, pero no hay nada que los mantenga juntos. Por eso, desde el primer pulso el ritmo deja de correr solo: cada pulso es el tiempo fuerte y trae el medio compás que le sigue, sin golpe ni bajo encima del pulso (`tick`, `public/js/audio/engine.js:487`, y `SoundScore.half`). El paso de la partida es 0,125 s para que ocho pasos sean un segundo.
 
 Qué música suena lo decide `soundScene()` (`public/SnakeGame.js:2492`). La partida manda sobre la pantalla: su ritmo empieza con `gameStart` y no al entrar a la escena `game`, que se muestra desde la cuenta regresiva. El cambio se dispara cuando empieza el viaje a la pantalla nueva (un `MutationObserver` sobre `body[data-scene]`) y en cada cambio de estado de la partida.
 
@@ -85,20 +85,24 @@ Qué música suena lo decide `soundScene()` (`public/SnakeGame.js:2492`). La par
 
 Cada voz pasa por su volumen de mezcla y su paneo, y va a la salida seca y, en parte, a la cola. La cola es un `ConvolverNode` con una respuesta generada (ruido que se apaga en 2,4 s y se va oscureciendo). Todo pasa después por un pasabajos de 6500 Hz, el volumen general y un limitador. La música tiene sus propias salidas por pantalla, con un nivel por pantalla (`SCENES`, `public/js/audio/score.js:42`) y un nivel general que la deja debajo de los efectos.
 
-Los niveles se ajustaron midiendo. El método: renderizar con un `OfflineAudioContext` a 44,1 kHz y calcular el nivel con ponderación A en cuadros de 46 ms, que aproxima lo fuerte que se percibe. Los valores están en dB respecto del máximo de la salida. Para los efectos se da el cuadro más fuerte; para la música, el percentil 90 y el cuadro más fuerte.
+Los niveles se ajustaron midiendo. El método: renderizar con un `OfflineAudioContext` a 44,1 kHz y calcular el nivel con ponderación A en cuadros de 46 ms, que aproxima lo fuerte que se percibe. Los valores están en dB respecto del máximo de la salida. Para los efectos se da el cuadro más fuerte, con el sonido pedido un segundo después de crear el contexto (antes, el limitador todavía se está asentando y los sonidos cortos miden hasta 2 dB menos). Para la música se dan el percentil 90 y el cuadro más fuerte.
 
 | Sonido | Nivel |
 |---|---|
-| Eliminación, final | -19 a -20 |
-| Impacto, "¡Ya!" | -22 |
-| Disparo, poder, pulso | -22 a -25 |
-| Comer | -26,5 |
-| Clic | -30 |
+| Eliminación | -18 |
+| Final, "¡Ya!" | -20 |
+| Impacto | -21 |
+| Disparo, pulso | -22,5 |
+| Poder | -24 |
+| Comer | -25 |
+| Clic | -27,5 |
 | Música del menú (percentil 90 / máximo) | -37 / -27 |
 | Música de la partida, normal | -35 / -26 |
 | Música de la partida, frenesí | -33 / -27 |
 
-Una partida entera de 30 s con 8 serpientes y todos los efectos encima llega a un pico de 0,73 sobre 1: no satura.
+Una partida entera de 30 s con todos los efectos encima, con 4 u 8 serpientes, llega a picos de entre 0,65 y 0,76 sobre 1 según la corrida: no satura.
+
+**El limitador y Firefox.** El limitador es un `DynamicsCompressorNode`, y Firefox lo deja inactivo cuando no le entra señal. Al volver a recibirla tarda en reaccionar: un tono de amplitud 0,2 que empieza después de un silencio sale a 0,088 en sus primeros 20 ms, contra 0,268 una vez asentado (10 dB menos). Pasa lo mismo cuando cambia la cantidad de canales que recibe, por ejemplo al llegar el primer sonido paneado. Chromium no lo hace. Sin corregirlo, en Firefox los efectos cortos (comer, pulso, clic) salían entre 10 y 13 dB más bajos cada vez que sonaban después de un silencio. El arreglo son dos cosas juntas (`public/js/audio/engine.js:88`): el limitador queda fijo en dos canales y recibe siempre una señal constante e inaudible (`ConstantSourceNode` con valor 0,00001). Cada una por separado no alcanza.
 
 ## Estado y ciclo de vida
 
@@ -106,7 +110,7 @@ Una partida entera de 30 s con 8 serpientes y todos los efectos encima llega a u
 
 El sonido tiene tres modos: todo (`all`), solo efectos (`sfx`) y apagado (`off`). Se cambia con el botón de la barra superior, visible en el lobby y en la sala, o con la tecla M en cualquier pantalla; cada uso pasa al modo siguiente. La elección se guarda en `localStorage` con la clave `snakeSound`. El valor inicial es todo.
 
-Con la pestaña oculta o el sonido apagado, el contexto queda suspendido (`sync`, línea 77). La música se agenda cada 50 ms con un cuarto de segundo de adelanto. Si el temporizador se atrasa, los pasos vencidos se saltean en vez de sonar todos juntos, y el ritmo sigue en hora (`pump`, `public/js/audio/engine.js:457`).
+Con la pestaña oculta o el sonido apagado, el contexto queda suspendido (`sync`, línea 77). La música se agenda cada 50 ms con un cuarto de segundo de adelanto. Si el temporizador se atrasa, los pasos vencidos se saltean en vez de sonar todos juntos, y el ritmo sigue en hora (`pump`, `public/js/audio/engine.js:472`).
 
 El costo en el hilo principal se midió en Chromium sin interfaz, sumando el tiempo de cada llamada al motor: 0,7 ms por segundo en el menú y 1,2 ms por segundo en una partida contra tres bots, con 0,9 ms la llamada más larga. La síntesis misma corre en el hilo de audio del navegador y no entra en esa cuenta.
 
@@ -148,12 +152,15 @@ En `public/SnakeGame.js`, los puntos de enganche son `dispatchTimelineFrame` (ef
 
 El motor no tiene pruebas en `npm test` porque necesita un navegador. Se comprueba de dos maneras. La primera es renderizar fuera de línea: `SoundEngine.create(new OfflineAudioContext(2, 44100 * segundos, 44100))`, pedir los efectos con `play(nombre, { when })` o la música con `setScene(nombre, 0)` y `pump(segundos)`, y analizar el resultado de `startRendering()`. Así salieron los niveles de este documento. La segunda es jugar una partida en Chromium sin interfaz con `puppeteer-core`, envolviendo los métodos de `window.Sound` para registrar qué se pide y cuándo. Los scripts que hacen las dos cosas no están en el repositorio.
 
+El mismo render fuera de línea sirve para comparar navegadores. Con Chromium 158 y Firefox 162, los ocho efectos dan el mismo nivel (hasta 0,3 dB de diferencia en el sonido entero y hasta 1,2 dB en sus primeros 30 ms). Si se cambia algo en la salida, conviene repetir esa comparación: el problema del limitador en Firefox no se ve en Chromium.
+
 A mano, con `npm run dev`, lo que hay que escuchar: que el primer clic encienda el audio; que el ritmo no se corte al pasar del menú a la sala y del final a la sala; que la cuenta regresiva vaya en silencio y el ritmo de la partida arranque con "¡Ya!"; que el frenesí se note; que en los últimos 10 segundos el pulso y el ritmo vayan juntos; y que el botón y la tecla M recorran los tres modos y la elección siga después de recargar.
 
 ## Sin probar
 
-Tres cosas quedaron sin comprobar y conviene mirarlas con el juego en uso.
+Cuatro cosas quedaron sin comprobar y conviene mirarlas con el juego en uso.
 
+- No se probó en Safari, ni en Mac ni en iPhone. Su limitador es otra implementación y puede tener sus propias diferencias.
 - No se probó en teléfonos. En partida no hay botón de sonido a la vista (la barra superior solo se ve en el lobby y en la sala), y falta confirmar cómo se comporta el audio en un iPhone con el interruptor de silencio puesto.
 - Los niveles se ajustaron con mediciones y con una sola persona escuchando en un solo equipo. Con auriculares Bluetooth, el atraso propio de la conexión se suma al del disparo.
 - El atraso entre apretar y oír el disparo propio no se midió. Si al jugar se siente tarde, la salida prevista es sumar un clic inmediato al apretar, antes de que el servidor confirme.
