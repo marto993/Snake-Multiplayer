@@ -11,17 +11,8 @@ WORKDIR /app
 # Set production environment
 ENV NODE_ENV="production"
 
-# Install packages needed for SQLite and building native modules
-RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y \
-    build-essential \
-    node-gyp \
-    pkg-config \
-    python-is-python3 \
-    sqlite3 && \
-    rm -rf /var/lib/apt/lists/*
-
-# Throw-away build stage to reduce size of final image
+# Throw-away build stage to reduce size of final image (keeps npm's cache out of it).
+# No compiler needed: no native modules, the database is node:sqlite
 FROM base AS build
 
 # Install node modules (only production ones: nothing is built, nodemon is for local dev)
@@ -33,6 +24,11 @@ COPY . .
 
 # Final stage for app image
 FROM base
+
+# Only the sqlite3 CLI, to look into the database from `fly ssh console`
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y sqlite3 && \
+    rm -rf /var/lib/apt/lists/*
 
 # Copy built application
 COPY --from=build /app /app
