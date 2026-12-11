@@ -10,7 +10,7 @@ const { matchResult, matchOver, frenzyFoodTarget, crownHolder } = require('./gam
 const { isBotLevel, botLevel, botName, createBrain, stepBot } = require('./game/bots');
 const { createAssets } = require('./lib/assets');
 const { secureIndex, reportHandler, REPORT_PATH, REPORT_TYPES } = require('./lib/security');
-const sqlite3 = require('sqlite3').verbose();
+const { openStats } = require('./lib/stats');
 const path = require('path');
 
 const app = express();
@@ -21,28 +21,11 @@ const server = http.createServer(app);
 const io = socketIO(server, { perMessageDeflate: { threshold: 1024 } });
 const port = process.env.PORT || 3000;
 
-// SQLite Database - Use /data volume in production
-const dbPath = process.env.NODE_ENV === 'production' 
-  ? '/app/data/game_stats.db' 
+// Perfiles y estadísticas (lib/stats.js). En producción, en el volumen persistente de Fly
+const dbPath = process.env.NODE_ENV === 'production'
+  ? '/app/data/game_stats.db'
   : path.join(__dirname, 'game_stats.db');
-const db = new sqlite3.Database(dbPath);
-
-// Initialize database
-db.serialize(() => {
-  db.run(`CREATE TABLE IF NOT EXISTS players (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    games_played INTEGER DEFAULT 0,
-    wins INTEGER DEFAULT 0,
-    total_score INTEGER DEFAULT 0,
-    best_score INTEGER DEFAULT 0,
-    rounds_won INTEGER DEFAULT 0,
-    current_streak INTEGER DEFAULT 0,
-    best_streak INTEGER DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    last_played DATETIME DEFAULT CURRENT_TIMESTAMP
-  )`);
-});
+const statsDb = openStats(dbPath);
 
 // Colores fijos para jugadores
 const PLAYER_COLORS = [
@@ -60,120 +43,6 @@ function getNextAvailableColor(room) {
     }
   }
   return PLAYER_COLORS[room.players.length % PLAYER_COLORS.length];
-}
-
-// Database functions
-function generatePlayerId(playerName) {
-  return `${playerName.toLowerCase().replace(/[^a-z0-9]/g, '')}_${Date.now().toString(36)}`;
-}
-
-function getOrCreatePlayer(playerName, playerId = null) {
-  return new Promise((resolve, reject) => {
-    if (playerId) {
-      db.get('SELECT * FROM players WHERE id = ?', [playerId], (err, row) => {
-        if (err) return reject(err);
-        if (row) return resolve({ playerId, stats: row });
-        searchByName();
-      });
-    } else {
-      searchByName();
-    }
-    
-    function searchByName() {
-      db.get('SELECT * FROM players WHERE LOWER(name) = LOWER(?)', [playerName], (err, row) => {
-        if (err) return reject(err);
-        if (row) return resolve({ playerId: row.id, stats: row });
-        createNewPlayer();
-      });
-    }
-    
-    function createNewPlayer() {
-      const newPlayerId = generatePlayerId(playerName);
-      const newPlayer = {
-        id: newPlayerId,
-        name: playerName,
-        games_played: 0,
-        wins: 0,
-        total_score: 0,
-        best_score: 0,
-        rounds_won: 0,
-        current_streak: 0,
-        best_streak: 0
-      };
-      
-      db.run(`INSERT INTO players (id, name) VALUES (?, ?)`, 
-        [newPlayerId, playerName], 
-        function(err) {
-          if (err) return reject(err);
-          resolve({ playerId: newPlayerId, stats: newPlayer });
-        }
-      );
-    }
-  });
-}
-
-function updatePlayerStats(playerId, gameData) {
-  return new Promise((resolve, reject) => {
-    db.get('SELECT * FROM players WHERE id = ?', [playerId], (err, row) => {
-      if (err) return reject(err);
-      if (!row) return reject(new Error('Player not found'));
-      
-      const newGamesPlayed = row.games_played + 1;
-      const newTotalScore = row.total_score + (gameData.finalScore || 0);
-      const newBestScore = Math.max(row.best_score, gameData.finalScore || 0);
-      const newRoundsWon = row.rounds_won + (gameData.roundsWon || 0);
-      
-      let newWins = row.wins;
-      let newCurrentStreak = row.current_streak;
-      let newBestStreak = row.best_streak;
-      
-      if (gameData.won) {
-        newWins++;
-        newCurrentStreak++;
-        newBestStreak = Math.max(newBestStreak, newCurrentStreak);
-      } else {
-        newCurrentStreak = 0;
-      }
-      
-      db.run(`UPDATE players SET 
-        games_played = ?,
-        wins = ?,
-        total_score = ?,
-        best_score = ?,
-        rounds_won = ?,
-        current_streak = ?,
-        best_streak = ?,
-        last_played = CURRENT_TIMESTAMP
-        WHERE id = ?`,
-        [newGamesPlayed, newWins, newTotalScore, newBestScore, 
-         newRoundsWon, newCurrentStreak, newBestStreak, playerId],
-        function(err) {
-          if (err) return reject(err);
-          resolve();
-        }
-      );
-    });
-  });
-}
-
-function getLeaderboard(limit = 10) {
-  return new Promise((resolve, reject) => {
-    db.all(`SELECT * FROM players 
-            ORDER BY wins DESC, best_score DESC 
-            LIMIT ?`, [limit], (err, rows) => {
-      if (err) return reject(err);
-      resolve(rows);
-    });
-  });
-}
-
-function getPlayerStats(playerId) {
-  return new Promise((resolve, reject) => {
-    db.get('SELECT * FROM players WHERE id = ?', [playerId], (err, row) => {
-      if (err) return reject(err);
-      resolve(row);
-    });
-  });
 }
 
 // Archivos de texto precomprimidos (brotli/gzip) y versionados por contenido (lib/assets.js);
@@ -868,6 +737,7 @@ function startRoundTimer(room) {
 // Fin de la partida: por tiempo (gana la más larga de las vivas) o por eliminación (queda una sola,
 // o ninguna persona). Se guardan las estadísticas, todos reciben la clasificación y la sala vuelve a
 // espera con los mismos jugadores, lista para "Jugar de nuevo". ending: 'time' | 'elimination'.
+// Es async aunque no espera nada: así un error termina en el .catch de quien la llama.
 async function endMatch(room, ending = 'time') {
   if (!isRoomAlive(room) || !room.gameState.playing) return;
   clearRoomGameTimers(room);
@@ -877,18 +747,17 @@ async function endMatch(room, ending = 'time') {
   const lengthById = new Map(ranking.map(entry => [entry.id, entry.length]));
   // Una partida con bots no suma al ranking: si no, ganarle a los fáciles alcanzaría para encabezarlo
   const ranked = roomBots(room).length === 0;
-  const updates = room.players.filter(player => ranked && player.playerId).map(player =>
-    updatePlayerStats(player.playerId, {
-      finalScore: lengthById.get(player.id) || 0,
-      won: winners.includes(player.id)
-    })
-  );
+  const results = room.players.filter(player => ranked && player.playerId).map(player => ({
+    playerId: player.playerId,
+    finalScore: lengthById.get(player.id) || 0,
+    won: winners.includes(player.id)
+  }));
   try {
-    await Promise.all(updates);
+    const missing = statsDb.recordMatch(results);
+    if (missing.length) console.error('Player not found when saving stats:', missing);
   } catch (error) {
     console.error('Error updating player stats:', error);
   }
-  if (!isRoomAlive(room)) return;
 
   io.to(room.id).emit('gameEnd', { ranking, winners, ending });
 
@@ -1119,14 +988,14 @@ io.on('connection', (socket) => {
   console.log('New player connected:', socket.id);
   let currentRoom = null;
 
-  socket.on('createRoom', async (data) => {
+  socket.on('createRoom', (data) => {
     try {
       if (!data.username || data.username.length < 2 || data.username.length > 20) {
         socket.emit('gameError', 'Username must be 2-20 characters');
         return;
       }
       
-      const playerProfile = await getOrCreatePlayer(data.username.trim(), data.playerId);
+      const playerProfile = statsDb.getOrCreatePlayer(data.username.trim(), data.playerId);
       
       const solo = data.solo === true;
       const roomId = createRoom(socket.id, playerProfile.stats.name, solo);
@@ -1174,7 +1043,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('joinRoom', async (data) => {
+  socket.on('joinRoom', (data) => {
     try {
       if (!data.username || data.username.length < 2 || data.username.length > 20) {
         socket.emit('gameError', 'Username must be 2-20 characters');
@@ -1202,7 +1071,7 @@ io.on('connection', (socket) => {
         return;
       }
       
-      const playerProfile = await getOrCreatePlayer(data.username.trim(), data.playerId);
+      const playerProfile = statsDb.getOrCreatePlayer(data.username.trim(), data.playerId);
       
       const sameName = room.players.find(p => p.name === playerProfile.stats.name);
       if (sameName && !sameName.bot) {
@@ -1586,9 +1455,9 @@ io.on('connection', (socket) => {
     player.steerTo(data && data.angle);
   });
 
-  socket.on('getPlayerStats', async (playerId) => {
+  socket.on('getPlayerStats', (playerId) => {
     try {
-      const stats = await getPlayerStats(playerId);
+      const stats = statsDb.getPlayerStats(playerId);
       if (stats) {
         socket.emit('playerStats', { playerId, stats });
       }
@@ -1597,7 +1466,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('getOrCreateProfile', async (data) => {
+  socket.on('getOrCreateProfile', (data) => {
     try {
       if (!data.username || data.username.length < 2 || data.username.length > 20) {
         socket.emit('profileError', 'Username must be 2-20 characters');
@@ -1624,7 +1493,7 @@ io.on('connection', (socket) => {
         return;
       }
       
-      const playerProfile = await getOrCreatePlayer(username, data.playerId);
+      const playerProfile = statsDb.getOrCreatePlayer(username, data.playerId);
       
       if (replacedSocketId) {
         const oldSocket = io.sockets.sockets.get(replacedSocketId);
@@ -1811,9 +1680,9 @@ io.on('connection', (socket) => {
     socket.leave(roomId);
   }
 
-  socket.on('getLeaderboard', async () => {
+  socket.on('getLeaderboard', () => {
     try {
-      const leaderboard = await getLeaderboard();
+      const leaderboard = statsDb.getLeaderboard();
       socket.emit('leaderboard', leaderboard);
     } catch (error) {
       console.error('Error getting leaderboard:', error);
@@ -1859,11 +1728,13 @@ io.on('connection', (socket) => {
 });
 
 process.on('SIGINT', () => {
-  db.close((err) => {
-    if (err) console.error(err.message);
+  try {
+    statsDb.close();
     console.log('Database connection closed.');
-    process.exit(0);
-  });
+  } catch (error) {
+    console.error(error.message);
+  }
+  process.exit(0);
 });
 
 server.listen(port, () => {
