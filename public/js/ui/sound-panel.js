@@ -181,9 +181,16 @@
   }
   global.addEventListener('resize', function () { if (isOpen()) position(); }, { passive: true });
 
-  // Al cambiar de pantalla se cierra: el botón que lo abrió puede dejar de verse
+  // Al cambiar de pantalla se cierra: el botón que lo abrió puede dejar de verse. Solo si cambia de
+  // verdad: al empezar la partida, data-scene se vuelve a escribir con el mismo valor
+  let scene = doc.body.getAttribute('data-scene');
   if (global.MutationObserver) {
-    new global.MutationObserver(close).observe(doc.body, { attributes: true, attributeFilter: ['data-scene'] });
+    new global.MutationObserver(function () {
+      const now = doc.body.getAttribute('data-scene');
+      if (now === scene) return;
+      scene = now;
+      close();
+    }).observe(doc.body, { attributes: true, attributeFilter: ['data-scene'] });
   }
 
   // ---- Controles

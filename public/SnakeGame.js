@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const Motion = window.Motion || null; // sin Motion, las posiciones se aplican al llegar (sin interpolar)
   const PadInput = window.PadInput || null; // sin PadInput, no hay mando
   const SoundMix = window.SoundMix || null; // sin SoundMix, la partida no suena
+  const SoundPanel = window.SoundPanel || { open: noop, close: noop, isOpen: function () { return false; } };
   const Sound = window.Sound || {
     supported: false, cue: noop, play: noop, setScene: noop, setEnergy: noop, tick: noop, onChange: noop,
     settings: function () { return { sfx: 0, music: 0, muted: true }; },
@@ -930,6 +931,10 @@ document.addEventListener('DOMContentLoaded', function () {
   const stickBase = touchControls ? touchControls.querySelector('.touch-stick') : null;
   const stickKnob = touchControls ? touchControls.querySelector('.touch-stick-knob') : null;
   const fireButton = touchControls ? touchControls.querySelector('.touch-fire') : null;
+  const touchSound = touchControls ? touchControls.querySelector('.touch-sound') : null;
+  const hudSound = $('soundButtonHud');
+  const TOUCH_SOUND_PAD = 6;        // el área táctil del botón de sonido, más grande que el botón
+  let touchSoundAt = -1e9;
   const STICK_RADIUS = 46;          // recorrido del pulgar hasta el tope (px)
   const STICK_DEADZONE = 10;        // por debajo, el toque no cambia el rumbo
   const STICK_REST_MARGIN = 28;     // en reposo, separado de la esquina inferior izquierda
@@ -968,15 +973,34 @@ document.addEventListener('DOMContentLoaded', function () {
       touchShown = show;
       stick.id = null;
       touchControls.hidden = !show;
+      touchSoundAt = -1e9;
       if (show) stickToRest();
       else onFireUp();
     }
     if (!show) return;
+    placeTouchSound(performance.now());
     const ready = !!(me && me.renderSegments && me.renderSegments.length >= 2);
     if (ready !== fireReady) {
       fireReady = ready;
       fireButton.setAttribute('data-ready', ready ? 'true' : 'false');
     }
+  }
+
+  // La zona del joystick tapa el HUD, y con él su botón de sonido: un botón transparente de esta capa
+  // queda encima y abre el mismo panel (así el navegador maneja abrir, cerrar y el toque afuera).
+  // Se vuelve a ubicar cada medio segundo, por si el HUD apareció o se movió.
+  function placeTouchSound(now) {
+    if (!touchSound || !hudSound || Sound.supported === false) return;
+    if (now - touchSoundAt < 500) return;
+    touchSoundAt = now;
+    const r = hudSound.getBoundingClientRect();
+    const shown = r.width > 0 && r.height > 0 && getComputedStyle(hudSound).visibility !== 'hidden';
+    touchSound.hidden = !shown;
+    if (!shown) return;
+    touchSound.style.left = (r.left - TOUCH_SOUND_PAD) + 'px';
+    touchSound.style.top = (r.top - TOUCH_SOUND_PAD) + 'px';
+    touchSound.style.width = (r.width + 2 * TOUCH_SOUND_PAD) + 'px';
+    touchSound.style.height = (r.height + 2 * TOUCH_SOUND_PAD) + 'px';
   }
 
   // Cualquier toque fuera del botón de disparo maneja el joystick (también un mouse, como el de la
@@ -1059,7 +1083,10 @@ document.addEventListener('DOMContentLoaded', function () {
     fireButton.addEventListener('pointercancel', onFireUp);
     fireButton.addEventListener('pointerleave', onFireUp);
     touchControls.addEventListener('contextmenu', function (event) { event.preventDefault(); });
-    window.addEventListener('resize', function () { if (touchShown && stick.id === null) stickToRest(); });
+    window.addEventListener('resize', function () {
+      touchSoundAt = -1e9;
+      if (touchShown && stick.id === null) stickToRest();
+    });
   }
   // Aviso de girar el teléfono (lo muestra el CSS): donde se puede (Android), pantalla completa y
   // orientación fija en horizontal con un toque
@@ -1504,6 +1531,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // ===========================================================================
   socket.on('countdown', function (count, state) {
     if (state) gameState = state;
+    const starting = !countdownActive;   // llega una vez por segundo: 3, 2, 1
     countdownActive = true;
     startRequested = false;
     matchFinished = false;
@@ -1516,6 +1544,14 @@ document.addEventListener('DOMContentLoaded', function () {
       Overlays.countdown(count);
     });
     ui(function () { Sound.play('pulso'); });
+    // Al empezar la cuenta se cierra el panel de sonido: con el foco en un deslizador, las flechas
+    // moverían el volumen. El foco vuelve al botón que lo abrió, y el de la barra superior en la
+    // partida no se ve. Después se puede volver a abrir desde el HUD.
+    if (starting) ui(function () {
+      SoundPanel.close();
+      const focused = document.activeElement;
+      if (focused && focused.closest && focused.closest('#topbar, #soundPanel')) focused.blur();
+    });
     syncSoundScene();   // el fondo calla durante la cuenta
     syncRoomControls();
     updateConfigPanel();
@@ -2521,7 +2557,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const target = event.target && event.target.closest
       ? event.target.closest('button, a[href], select, input[type="radio"], input[type="checkbox"], [role="button"]')
       : null;
-    if (!target || target.closest('#touchControls')) return;
+    if (!target || target.closest('.touch-fire')) return;
     ui(function () { Sound.play('clic'); });
   });
 

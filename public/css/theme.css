@@ -1733,7 +1733,7 @@ kbd {
   border: 1px solid var(--bio-panel-border);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(246, 243, 238, 0.04);
 }
-.hud-goal { display: flex; align-items: center; min-width: 0; justify-self: start; }
+.hud-goal { display: flex; align-items: center; gap: 12px; min-width: 0; justify-self: start; }
 .hud-goal-label { font-size: var(--bio-fs-14); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bio-ink-2); }
 
 .hud-timer {
@@ -1856,6 +1856,10 @@ kbd {
 .hud-spectator svg { width: 18px; height: 18px; }
 /* largo propio: solo en la barra compacta (≤ 1023 px); el escudo lo reemplaza mientras dura */
 .hud-mine, .hud-self { display: none; align-items: center; gap: 8px; }
+/* Botón de sonido del HUD: abre la barra (en .hud-goal), del alto de los indicadores. A la derecha
+   lo taparían los avisos, que en la partida salen arriba a la derecha */
+.btn-icon.hud-sound { width: 32px; height: 32px; flex: 0 0 auto; }
+.btn-icon.hud-sound .icon { width: 18px; height: 18px; }
 .hud-mine > i, .hud-mine .hud-dot, .hud-self-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--bio-lime)); box-shadow: 0 0 8px var(--c, var(--bio-lime)); }
 .hud-mine-score, .hud-self-score { font-size: var(--bio-fs-16); font-weight: 700; font-variation-settings: var(--bio-mono); font-feature-settings: "tnum" 1; color: var(--bio-ink); }
 
@@ -2799,8 +2803,9 @@ html { scroll-padding-top: calc(var(--bio-topbar-h) + 12px); }
     padding: 10px 8px;
     gap: 6px;
   }
-  /* la meta no entra en una columna tan angosta: queda el aro del tiempo y el largo propio */
-  #scene-arena[data-mode="game"] .hud-goal { display: none; }
+  /* la meta no entra en una columna tan angosta: queda el botón de sonido, el aro del tiempo y el largo propio */
+  #scene-arena[data-mode="game"] .hud-goal { justify-self: center; }
+  #scene-arena[data-mode="game"] .hud-goal-label { display: none; }
   #scene-arena[data-mode="game"] .hud-side { justify-self: center; width: 100%; max-width: 220px; }
   #scene-arena[data-mode="game"] .hud-board {
     flex-direction: column;
@@ -2911,6 +2916,18 @@ html:has(> body[data-scene="game"]) { overscroll-behavior: none; }
   border-radius: 50%;
 }
 .touch-fire.is-pressed { transform: scale(0.9); }
+/* Sobre el botón de sonido del HUD, que la zona del joystick tapa: transparente (SnakeGame.js lo ubica) */
+.touch-sound {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-sound[hidden] { display: none; }
 /* con menos de 2 segmentos no se puede disparar */
 .touch-fire[data-ready="false"] { opacity: 0.4; }
 /* Pantallas muy bajas (celular chico en horizontal): joystick y disparo más compactos */

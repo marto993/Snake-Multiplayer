@@ -635,9 +635,13 @@
       board.setAttribute('aria-label', 'Marcador');
       caption.textContent = 'Largo actual';
 
+      // El botón de sonido viene en el HTML (index.html): se guarda antes de vaciar la barra
+      const soundButton = qs(bar, '#soundButtonHud');
       bar.replaceChildren();
       // Meta de la partida: quedar última en pie o, si se acaba el tiempo, ser la más larga
       const rw = mk('div', 'hud-goal');
+      // el botón de sonido abre la barra: a la derecha lo taparían los avisos, que salen ahí
+      if (soundButton) rw.appendChild(soundButton);
       rw.appendChild(mk('span', 'hud-goal-label', 'Última en pie o la más larga'));
       // Temporizador
       timerWrap = mk('div', 'hud-timer');
