@@ -115,16 +115,44 @@ test('el paneo nunca sale de rango ni queda sin número', () => {
   assert.equal(cues({ projectileEvents: [{ id: 'a', playerId: 'rival' }] })[0].pan, 0);   // sin posición
 });
 
-test('el botón de sonido recorre: todo, solo efectos, apagado', () => {
-  assert.equal(SoundMix.nextMode('all'), 'sfx');
-  assert.equal(SoundMix.nextMode('sfx'), 'off');
-  assert.equal(SoundMix.nextMode('off'), 'all');
+test('lo guardado de antes se lee como volúmenes', () => {
+  assert.deepEqual(SoundMix.readSettings('all'), { sfx: 100, music: 100, muted: false });
+  assert.deepEqual(SoundMix.readSettings('sfx'), { sfx: 100, music: 0, muted: false });
+  assert.deepEqual(SoundMix.readSettings('off'), { sfx: 100, music: 100, muted: true });
+  assert.deepEqual(SoundMix.readSettings(null), { sfx: 100, music: 100, muted: false });
+  assert.deepEqual(SoundMix.readSettings('{basura'), { sfx: 100, music: 100, muted: false });
+  assert.deepEqual(SoundMix.readSettings('null'), { sfx: 100, music: 100, muted: false });
 });
 
-test('una preferencia guardada que no se entiende vale como todo encendido', () => {
-  assert.equal(SoundMix.readMode('sfx'), 'sfx');
-  assert.equal(SoundMix.readMode('off'), 'off');
-  assert.equal(SoundMix.readMode(null), 'all');
-  assert.equal(SoundMix.readMode('basura'), 'all');
-  assert.equal(SoundMix.nextMode('basura'), 'sfx');
+test('los volúmenes guardados se redondean a pasos de 5 dentro de 0 a 100', () => {
+  assert.deepEqual(SoundMix.readSettings('{"sfx":82,"music":-4,"muted":1}'), { sfx: 80, music: 0, muted: true });
+  assert.deepEqual(SoundMix.readSettings('{"sfx":300,"music":"x"}'), { sfx: 100, music: 100, muted: false });
+  assert.deepEqual(SoundMix.readSettings('{"sfx":40,"music":15,"muted":false}'), { sfx: 40, music: 15, muted: false });
+  assert.equal(SoundMix.clampVolume(47.4), 45);
+  assert.equal(SoundMix.clampVolume(48), 50);
+  assert.equal(SoundMix.clampVolume('60'), 60);
+  assert.equal(SoundMix.clampVolume(undefined), 100);
+});
+
+test('la curva de volumen va de silencio a pleno y siempre crece', () => {
+  assert.equal(SoundMix.volumeGain(0), 0);
+  assert.equal(SoundMix.volumeGain(100), 1);
+  assert.equal(SoundMix.volumeGain(50), 0.25);
+  for (let v = 5; v <= 100; v += 5) assert.ok(SoundMix.volumeGain(v) > SoundMix.volumeGain(v - 5));
+});
+
+test('silenciar no toca los volúmenes; volver con todo en 0 los lleva a 100', () => {
+  assert.deepEqual(SoundMix.toggleMute({ sfx: 40, music: 0, muted: false }), { sfx: 40, music: 0, muted: true });
+  assert.deepEqual(SoundMix.toggleMute({ sfx: 40, music: 0, muted: true }), { sfx: 40, music: 0, muted: false });
+  assert.deepEqual(SoundMix.toggleMute({ sfx: 0, music: 0, muted: true }), { sfx: 100, music: 100, muted: false });
+  // con los dos en 0, silenciar no se oiría: la M siempre hace algo audible
+  assert.deepEqual(SoundMix.toggleMute({ sfx: 0, music: 0, muted: false }), { sfx: 100, music: 100, muted: false });
+});
+
+test('el icono del botón sigue al volumen más alto', () => {
+  assert.equal(SoundMix.iconLevel({ sfx: 100, music: 0, muted: false }), 'high');
+  assert.equal(SoundMix.iconLevel({ sfx: 55, music: 0, muted: false }), 'high');
+  assert.equal(SoundMix.iconLevel({ sfx: 50, music: 30, muted: false }), 'low');
+  assert.equal(SoundMix.iconLevel({ sfx: 0, music: 0, muted: false }), 'off');
+  assert.equal(SoundMix.iconLevel({ sfx: 100, music: 100, muted: true }), 'off');
 });
