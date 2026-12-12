@@ -69,18 +69,9 @@
 
     <canvas id="backdrop" aria-hidden="true"></canvas>
 
-    <!-- Chrome persistente: wordmark y chip de perfil (visible en lobby y sala) -->
+    <!-- Chrome persistente: wordmark y chip de perfil (visible en lobby y sala) y botón de sonido (también en el login) -->
     <header id="topbar">
         <span class="wordmark" data-wordmark-target>snake</span>
-        <!-- Sonido: un clic silencia o devuelve el sonido (data-sound: high, low u off, lo pone SnakeGame.js) -->
-        <button type="button" id="soundButton" class="btn-icon sound-toggle" data-sound="high" aria-label="Sonido" title="Sonido (la tecla M silencia)">
-            <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 7.6h2.6l4-3.2v11.2l-4-3.2H3z"/>
-                <path class="sound-wave-near" d="M12.4 7.8a3.2 3.2 0 0 1 0 4.4"/>
-                <path class="sound-wave-far" d="M14.6 5.6a6.3 6.3 0 0 1 0 8.8"/>
-                <path class="sound-cross" d="M12.8 7.8l4.4 4.4M17.2 7.8l-4.4 4.4"/>
-            </svg>
-        </button>
         <div id="profileView" class="profile-view">
             <button type="button" class="profile-chip" popovertarget="profilePopover" aria-controls="profilePopover" aria-expanded="false" aria-haspopup="true">
                 <i class="profile-orb" aria-hidden="true"></i>
@@ -102,6 +93,16 @@
                 </div>
             </div>
         </div>
+        <!-- Sonido: abre el panel de volumen (#soundPanel). data-sound: high, low u off (lo pone js/ui/sound-panel.js).
+             Va en la esquina, a la derecha del perfil: en el login, donde el perfil no está, queda en el mismo lugar -->
+        <button type="button" id="soundButton" class="btn-icon sound-toggle" popovertarget="soundPanel" data-sound="high" aria-label="Sonido" title="Sonido (la tecla M silencia)">
+            <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7.6h2.6l4-3.2v11.2l-4-3.2H3z"/>
+                <path class="sound-wave-near" d="M12.4 7.8a3.2 3.2 0 0 1 0 4.4"/>
+                <path class="sound-wave-far" d="M14.6 5.6a6.3 6.3 0 0 1 0 8.8"/>
+                <path class="sound-cross" d="M12.8 7.8l4.4 4.4M17.2 7.8l-4.4 4.4"/>
+            </svg>
+        </button>
     </header>
 
     <main id="scenes">
@@ -214,7 +215,7 @@
                             </div>
 
                             <div class="controls-hint" data-variant="player">
-                                <p data-hint="player">Muévete con <kbd>Flechas</kbd> / <kbd>WASD</kbd> (dos a la vez, en diagonal) o con un mando. <kbd>Espacio</kbd>, <kbd>Clic</kbd> o <kbd>A</kbd> del mando para disparar: cada disparo cuesta un segmento. <kbd>M</kbd> cambia el sonido.</p>
+                                <p data-hint="player">Muévete con <kbd>Flechas</kbd> / <kbd>WASD</kbd> (dos a la vez, en diagonal) o con un mando. <kbd>Espacio</kbd>, <kbd>Clic</kbd> o <kbd>A</kbd> del mando para disparar: cada disparo cuesta un segmento. <kbd>M</kbd> silencia el sonido.</p>
                                 <p data-hint="spectator">Estás viendo la partida en vivo.</p>
                                 <p data-hint="touch">La partida se juega con el teléfono en horizontal. Apoya el pulgar en cualquier parte de la pantalla y arrástralo hacia donde quieras ir; el botón de la derecha dispara: cada disparo cuesta un segmento.</p>
                             </div>
@@ -290,6 +291,32 @@
         <span class="dock-toggle-label">En línea</span>
         <span id="dockCount" class="dock-count"></span>
     </button>
+
+    <!-- Panel de sonido: lo abren los botones .sound-toggle (barra superior y HUD) y lo maneja js/ui/sound-panel.js.
+         Va en body y no en #topbar: la barra se oculta en la partida con visibility, que se hereda -->
+    <div id="soundPanel" class="sound-panel" popover role="dialog" aria-labelledby="soundPanelTitle" data-muted="false">
+        <div class="sound-panel-head">
+            <h2 id="soundPanelTitle" class="sound-panel-title">Sonido</h2>
+            <button type="button" class="sound-mute" aria-pressed="false">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 7.6h2.6l4-3.2v11.2l-4-3.2H3z"/>
+                    <path d="M12.8 7.8l4.4 4.4M17.2 7.8l-4.4 4.4"/>
+                </svg>
+                <span>Silenciar</span>
+            </button>
+        </div>
+        <div class="sound-row">
+            <label for="soundSfx" class="sound-label">Efectos</label>
+            <span class="sound-value" aria-hidden="true">100 %</span>
+            <input type="range" id="soundSfx" class="sound-range" min="0" max="100" step="5" value="100" aria-valuetext="100 %">
+        </div>
+        <div class="sound-row">
+            <label for="soundMusic" class="sound-label">Música</label>
+            <span class="sound-value" aria-hidden="true">100 %</span>
+            <input type="range" id="soundMusic" class="sound-range" min="0" max="100" step="5" value="100" aria-valuetext="100 %">
+        </div>
+        <p class="sound-hint"><kbd>M</kbd> silencia en cualquier pantalla</p>
+    </div>
 
     <!-- Final de partida -->
     <div id="finalScreen" class="final-screen hidden" role="dialog" aria-modal="true" aria-labelledby="finalTitle">
@@ -371,6 +398,7 @@
     <script src="./js/audio/score.js"></script>
     <script src="./js/audio/engine.js"></script>
     <script src="./js/audio/sound.js"></script>
+    <script src="./js/ui/sound-panel.js"></script>
     <script src="./SnakeGame.js"></script>
 </body>
 </html>

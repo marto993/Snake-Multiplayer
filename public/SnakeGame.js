@@ -127,7 +127,6 @@ document.addEventListener('DOMContentLoaded', function () {
   const playAgainButton = $('playAgainButton');
   const finalHint = $('finalHint');
   const leaveRoomButton = $('leaveRoomButton');
-  const soundButton = $('soundButton');
 
   // ===========================================================================
   // Estado de red y de juego
@@ -2510,24 +2509,12 @@ document.addEventListener('DOMContentLoaded', function () {
     new MutationObserver(syncSoundScene).observe(document.body, { attributes: true, attributeFilter: ['data-scene'] });
   }
 
-  // Sonido: la M silencia o lo devuelve en cualquier pantalla, con un aviso (en la partida el
-  // panel no está a la vista). El botón muestra el estado.
+  // Sonido: la M silencia o lo devuelve en cualquier pantalla, con un aviso. Los volúmenes están
+  // en el panel de sonido (js/ui/sound-panel.js), que abren los botones de la barra y del HUD.
   function toggleMute() {
     if (Sound.supported === false) return;
     const s = Sound.toggleMute();
     toast(s.muted ? 'Sonido silenciado' : 'Sonido activado', 'info', 1500);
-  }
-  function showSound(s) {
-    if (!soundButton) return;
-    const level = SoundMix ? SoundMix.iconLevel(s) : 'off';
-    soundButton.dataset.sound = level;
-    soundButton.setAttribute('aria-label', level === 'off' ? 'Sonido (silenciado)' : 'Sonido');
-  }
-  if (soundButton) {
-    soundButton.hidden = Sound.supported === false;
-    showSound(Sound.settings());
-    Sound.onChange(showSound);
-    soundButton.addEventListener('click', toggleMute);
   }
   // Clic de la interfaz: botones, enlaces y opciones. El botón de disparo táctil no cuenta: ya suena el disparo.
   document.addEventListener('click', function (event) {

@@ -252,7 +252,7 @@ strong, b { font-weight: 600; }
     transform 360ms var(--bio-ease-out),
     visibility 0s linear 0s;
 }
-body:not([data-scene="lobby"]):not([data-scene="room"]) #topbar,
+body:not([data-scene="login"]):not([data-scene="lobby"]):not([data-scene="room"]) #topbar,
 body:not([data-scene="lobby"]):not([data-scene="room"]) #dock,
 body:not([data-scene="lobby"]):not([data-scene="room"]) #dockToggle,
 body:not([data-scene="login"]):not([data-scene="lobby"]):not([data-scene="room"]) #gameFooter {
@@ -283,6 +283,19 @@ body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: trans
   background: linear-gradient(180deg, rgba(7, 7, 13, 0.82) 0%, rgba(7, 7, 13, 0.5) 60%, rgba(7, 7, 13, 0) 100%);
 }
 #topbar > * { pointer-events: auto; }
+/* En el login la barra solo trae el botón de sonido: sin caída de oscuridad, sin wordmark (el login
+   tiene el suyo) ni perfil. Al entrar al menú aparecen los dos y el botón no se mueve de la esquina. */
+#topbar .wordmark, #profileView {
+  transition: opacity 300ms var(--bio-ease-standard), visibility 0s linear 0s;
+}
+body[data-scene="login"] #topbar { background: none; }
+body[data-scene="login"] #topbar .wordmark,
+body[data-scene="login"] #profileView {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 300ms var(--bio-ease-standard), visibility 0s linear 300ms;
+}
 .wordmark {
   font-size: 32px;
   line-height: 1;
@@ -291,13 +304,14 @@ body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: trans
   user-select: none;
 }
 
-/* Botón de sonido: junto al chip de perfil. data-sound: all (todo), sfx (solo efectos), off */
+/* Botón de sonido: en la esquina, a la derecha del chip de perfil; abre el panel de sonido.
+   data-sound: high (dos ondas), low (una, hasta el 50 %), off (tachado: silencio o todo en 0) */
 .btn-icon.sound-toggle {
-  margin-left: auto;
   border-color: var(--bio-panel-border);
   background: var(--bio-panel);
 }
-.btn-icon.sound-toggle:hover { border-color: rgba(94, 216, 196, 0.45); background-color: rgba(28, 28, 41, 0.94); }
+.btn-icon.sound-toggle:hover,
+.btn-icon.sound-toggle[aria-expanded="true"] { border-color: rgba(94, 216, 196, 0.45); background-color: rgba(28, 28, 41, 0.94); color: var(--bio-ink); }
 .sound-toggle[hidden] { display: none; }   /* sin Web Audio no hay botón */
 .sound-toggle .sound-cross { display: none; }
 .sound-toggle[data-sound="low"] .sound-wave-far,
@@ -307,7 +321,7 @@ body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: trans
 .sound-toggle[data-sound="off"] { color: var(--bio-ink-3); }
 
 /* Chip de perfil */
-.profile-view { position: relative; }
+.profile-view { position: relative; margin-left: auto; }
 .profile-chip {
   display: inline-flex;
   align-items: center;
@@ -367,7 +381,9 @@ body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: trans
   position: fixed;
   inset: auto;
   top: calc(var(--bio-topbar-h) - 4px);
-  right: var(--bio-gutter);
+  /* bajo el chip, que tiene a su derecha el botón de sonido (44 px y 16 de separación); en pantallas
+     angostas se corre hacia el borde lo que haga falta para entrar */
+  right: clamp(var(--bio-gutter), calc(var(--bio-gutter) + 60px), calc(100cqi - var(--bio-gutter) - min(300px, 100cqi - 2 * var(--bio-gutter))));
   z-index: 2;
   width: min(300px, calc(100cqi - 2 * var(--bio-gutter)));
   margin: 0;
@@ -445,6 +461,215 @@ body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: trans
   border-top: 1px solid rgba(173, 170, 187, 0.1);
 }
 .profile-actions .btn-quiet { align-self: center; }
+
+/* Panel de sonido (js/ui/sound-panel.js): Efectos, Música y Silenciar. El script lo ubica junto al
+   botón que lo abrió (top y left en línea, y --rise: de dónde llega). La membrana y la animación son
+   las del panel de perfil. Sin Popover API usa .hidden / data-open; el z-index vale para ese caso
+   (en el top layer no cuenta) y lo deja sobre el HUD y los controles táctiles. */
+.sound-panel {
+  --rise: -8px;
+  position: fixed;
+  inset: auto;
+  z-index: calc(var(--bio-z-toast) - 1);
+  width: min(292px, calc(100cqi - 16px));
+  margin: 0;
+  padding: 16px 20px 18px;
+  border: 1px solid var(--bio-panel-border);
+  border-radius: var(--bio-radius-lg);
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgba(94, 216, 196, 0.07), transparent 60%),
+    var(--bio-abyss-700);
+  color: var(--bio-ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(246, 243, 238, 0.05);
+  overflow: visible;
+}
+.sound-panel[popover] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--bio-dur-quick) var(--bio-ease-in),
+    transform var(--bio-dur-quick) var(--bio-ease-in),
+    overlay var(--bio-dur-quick) allow-discrete,
+    display var(--bio-dur-quick) allow-discrete;
+}
+.sound-panel[popover]:not(:popover-open) { opacity: 0; transform: translateY(var(--rise)) scale(0.98); }
+.sound-panel[popover]:popover-open {
+  transition-duration: var(--bio-dur-base);
+  transition-timing-function: var(--bio-ease-out);
+}
+@starting-style {
+  .sound-panel[popover]:popover-open { opacity: 0; transform: translateY(var(--rise)) scale(0.98); }
+}
+.sound-panel::backdrop { background: transparent; }
+/* respaldo sin Popover API: abierto con data-open, sin animación */
+.sound-panel[popover][data-open="true"] { opacity: 1; transform: none; }
+
+.sound-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.sound-panel-title { font-size: var(--bio-fs-18); line-height: 26px; font-weight: 600; color: var(--bio-ink); }
+
+/* Silenciar: un interruptor (aria-pressed). Apretado se llena de oxígeno, como una opción elegida */
+.sound-mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: var(--bio-radius-pill);
+  border: 1px solid rgba(173, 170, 187, 0.2);
+  background: transparent;
+  color: var(--bio-ink-2);
+  font-size: var(--bio-fs-14);
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    color var(--bio-dur-hover) var(--bio-ease-standard),
+    background-color var(--bio-dur-hover) var(--bio-ease-standard),
+    border-color var(--bio-dur-hover) var(--bio-ease-standard),
+    box-shadow var(--bio-dur-hover) var(--bio-ease-standard),
+    transform var(--bio-dur-quick) var(--bio-ease-jelly);
+}
+.sound-mute .icon { width: 18px; height: 18px; }
+.sound-mute:hover { color: var(--bio-ink); border-color: rgba(94, 216, 196, 0.4); }
+.sound-mute:active { transform: scale(0.96); transition-duration: var(--bio-dur-press); }
+.sound-mute[aria-pressed="true"] {
+  color: var(--bio-ink-on-turquoise);
+  background: var(--bio-turquoise);
+  border-color: var(--bio-turquoise);
+  box-shadow: 0 0 14px var(--bio-glow-turquoise);
+}
+
+/* Cada volumen: nombre y valor arriba, el deslizador abajo a todo el ancho */
+.sound-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label value" "range range";
+  align-items: baseline;
+  padding-top: 10px;
+}
+.sound-label { grid-area: label; font-size: var(--bio-fs-16); line-height: 22px; font-weight: 600; color: var(--bio-ink); cursor: pointer; }
+.sound-value {
+  grid-area: value;
+  min-width: 5ch;
+  text-align: end;
+  font-size: var(--bio-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--bio-ink-2);
+  font-feature-settings: "tnum" 1;   /* cifras parejas, sin el espacio ancho de la monoespaciada */
+  transition: color var(--bio-dur-hover) var(--bio-ease-standard);
+}
+
+/* Deslizador: un filamento de gas. Lo recorrido es un trazo de oxígeno que se enciende hacia la
+   perilla; lo que falta, una línea de puntos como los cilios del reloj del HUD; la perilla, una
+   estrella chica con su halo. --p (el valor en %) lo pone el script: attr() y progress() todavía no
+   están en todos los navegadores. WebKit y Firefox van en reglas separadas (si un navegador no
+   entiende un pseudoelemento, descarta la regla entera). */
+.sound-range {
+  --p: 100%;
+  --track: 6px;
+  --thumb: 18px;
+  --fill-from: #2F7F76;
+  --fill-to: var(--bio-turquoise);
+  --star-core: var(--bio-pearl);
+  --star-edge: var(--bio-turquoise);
+  --star-halo: var(--bio-glow-turquoise);
+  --dots: radial-gradient(circle, rgba(173, 170, 187, 0.6) 0 1px, transparent 1.6px) 0 50% / 7px var(--track) repeat-x;
+  grid-area: range;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bio-radius-pill);
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.sound-range::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: var(--bio-radius-pill);
+  background:
+    linear-gradient(90deg, var(--fill-from), var(--fill-to)) 0 0 / var(--p) 100% no-repeat,
+    var(--dots);
+}
+.sound-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, var(--star-core) 0 22%, var(--star-edge) 70%);
+  box-shadow: 0 0 0 4px rgba(94, 216, 196, 0.12), 0 0 14px var(--star-halo);
+  transition: box-shadow var(--bio-dur-hover) var(--bio-ease-standard), transform var(--bio-dur-quick) var(--bio-ease-jelly);
+}
+.sound-range::-moz-range-track {
+  height: var(--track);
+  border-radius: var(--bio-radius-pill);
+  background: var(--dots);
+}
+.sound-range::-moz-range-progress {
+  height: var(--track);
+  border-radius: var(--bio-radius-pill);
+  background: linear-gradient(90deg, var(--fill-from), var(--fill-to));
+}
+.sound-range::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, var(--star-core) 0 22%, var(--star-edge) 70%);
+  box-shadow: 0 0 0 4px rgba(94, 216, 196, 0.12), 0 0 14px var(--star-halo);
+  transition: box-shadow var(--bio-dur-hover) var(--bio-ease-standard), transform var(--bio-dur-quick) var(--bio-ease-jelly);
+}
+.sound-range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgba(94, 216, 196, 0.16), 0 0 18px var(--star-halo); }
+.sound-range:hover::-moz-range-thumb { box-shadow: 0 0 0 6px rgba(94, 216, 196, 0.16), 0 0 18px var(--star-halo); }
+.sound-range:active::-webkit-slider-thumb { transform: scale(1.15); }
+.sound-range:active::-moz-range-thumb { transform: scale(1.15); }
+/* Foco: el anillo va en la perilla, no alrededor de todo el control */
+.sound-range:focus-visible { outline: none; box-shadow: none; }
+.sound-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--bio-abyss-700), 0 0 0 5px var(--bio-turquoise), 0 0 18px var(--star-halo); }
+.sound-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--bio-abyss-700), 0 0 0 5px var(--bio-turquoise), 0 0 18px var(--star-halo); }
+@media (pointer: coarse) {
+  .sound-range { --thumb: 22px; height: 40px; }
+}
+
+/* Silenciado: los volúmenes quedan como estaban pero se apagan; moverlos devuelve el sonido */
+.sound-panel[data-muted="true"] .sound-range {
+  --fill-from: var(--bio-abyss-500);
+  --fill-to: var(--bio-ink-3);
+  --star-core: var(--bio-ink-2);
+  --star-edge: var(--bio-ink-3);
+  --star-halo: transparent;
+}
+.sound-panel[data-muted="true"] .sound-value { color: var(--bio-ink-3); }
+
+/* La M solo se ofrece a quien tiene teclado */
+.sound-hint {
+  display: none;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(173, 170, 187, 0.1);
+  font-size: var(--bio-fs-14);
+  line-height: 20px;
+  color: var(--bio-ink-3);
+}
+.sound-hint kbd { margin-inline-end: 4px; }
+@media (pointer: fine) {
+  .sound-hint { display: block; }
+}
 
 /* Dock: jugadores en línea */
 .dock {
@@ -2411,11 +2636,16 @@ body[data-scene="final"] #toasts { top: 20px; }
   .btn-with-icon .icon { transition: none; }
   .btn-with-icon:hover .icon, .btn-with-icon:active .icon { transform: none; }
   #topbar, #dockToggle, #gameFooter { transition-property: opacity, visibility; }
-  .profile-popover[popover], #dock[popover] { transition-duration: 200ms; }
-  .profile-popover[popover]:not(:popover-open), #dock[popover]:not(:popover-open) { transform: none; }
+  .profile-popover[popover], .sound-panel[popover], #dock[popover] { transition-duration: 200ms; }
+  .profile-popover[popover]:not(:popover-open), .sound-panel[popover]:not(:popover-open), #dock[popover]:not(:popover-open) { transform: none; }
   @starting-style {
-    .profile-popover[popover]:popover-open, #dock[popover]:popover-open { transform: none; }
+    .profile-popover[popover]:popover-open, .sound-panel[popover]:popover-open, #dock[popover]:popover-open { transform: none; }
   }
+  .sound-mute { transition-duration: 0.01ms; }
+  .sound-range::-webkit-slider-thumb { transition-duration: 0.01ms; }
+  .sound-range::-moz-range-thumb { transition-duration: 0.01ms; }
+  .sound-range:active::-webkit-slider-thumb { transform: none; }
+  .sound-range:active::-moz-range-thumb { transform: none; }
   body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: none; }
   .hud-len { transition: none; }
 }
@@ -2435,6 +2665,13 @@ body[data-scene="final"] #toasts { top: 20px; }
   .btn-primary::after, .membrane::before, .arena-stage::before, .arena-stage::after { display: none; }
   .player-dot, .hud-dot, .online-dot, .final-dot { forced-color-adjust: none; }
   .difficulty-option:has(input:checked) { outline: 2px solid Highlight; outline-offset: 2px; }
+  /* con colores forzados se pierden los degradados del deslizador: riel y perilla con colores del sistema */
+  .sound-range::-webkit-slider-runnable-track { background: GrayText; }
+  .sound-range::-moz-range-track { background: GrayText; }
+  .sound-range::-moz-range-progress { background: Highlight; }
+  .sound-range::-webkit-slider-thumb { background: Highlight; }
+  .sound-range::-moz-range-thumb { background: Highlight; }
+  .sound-mute[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 2px; }
 }
 
 /* --------------------------------------------------------------------------
