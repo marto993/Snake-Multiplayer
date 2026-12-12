@@ -16,6 +16,7 @@
  *                                 deja de correr solo y cada pulso trae su medio compás
  *   engine.pump(until)            agenda el fondo hasta esa hora del contexto (sound.js lo llama seguido)
  *   engine.fade(on)               sube o baja el volumen general sin chasquido
+ *   engine.setVolume(sfx, music)  volumen de los efectos y de la música, de 0 a 1 (1: el nivel medido)
  *
  * Carácter: lo que se oye al pasar a audio las señales de radio del espacio. El disparo es un
  * silbido que baja, comer un chirrido que sube, los avisos son pulsos; todo algo apagado y con cola.
@@ -95,6 +96,7 @@
       awake.start();
     }
 
+    // Los efectos: su seco y su envío a la cola pasan por dos nodos que son su volumen
     const dry = ctx.createGain();
     dry.connect(tone);
     const reverbIn = ctx.createDelay(0.1);
@@ -106,6 +108,8 @@
     reverbIn.connect(reverb);
     reverb.connect(wet);
     wet.connect(tone);
+    const sfxSend = ctx.createGain();
+    sfxSend.connect(reverbIn);
 
     // El fondo tiene su propio par seco / cola, para bajarlo entero respecto de los efectos
     const ambDry = ctx.createGain();
@@ -163,7 +167,7 @@
       g.connect(p);
       p.connect(dry);
       p.connect(s);
-      s.connect(reverbIn);
+      s.connect(sfxSend);
       return g;
     }
     function ping(t, f, dur, peak, dest, type, attack) {
@@ -504,7 +508,19 @@
     // Apagar o encender sin chasquido
     function fade(on) { master.gain.setTargetAtTime(on ? MASTER : 0, ctx.currentTime, 0.03); }
 
-    return { play: play, setScene: setScene, setEnergy: setEnergy, tick: tick, pump: pump, fade: fade };
+    // Volumen de los efectos y de la música (ganancias de 0 a 1, ya con la curva). Va en 30 ms,
+    // como fade, para que mover un deslizador no haga chasquidos.
+    function setVolume(sfxGain, musicGain) {
+      const t = ctx.currentTime;
+      const sfx = clamp(sfxGain, 0, 1);
+      const music = AMBIENCE_LEVEL * clamp(musicGain, 0, 1);
+      dry.gain.setTargetAtTime(sfx, t, 0.03);
+      sfxSend.gain.setTargetAtTime(sfx, t, 0.03);
+      ambDry.gain.setTargetAtTime(music, t, 0.03);
+      ambWet.gain.setTargetAtTime(music, t, 0.03);
+    }
+
+    return { play: play, setScene: setScene, setEnergy: setEnergy, tick: tick, pump: pump, fade: fade, setVolume: setVolume };
   }
 
   global.SoundEngine = { create: create };
