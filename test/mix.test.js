@@ -115,20 +115,6 @@ test('el paneo nunca sale de rango ni queda sin número', () => {
   assert.equal(cues({ projectileEvents: [{ id: 'a', playerId: 'rival' }] })[0].pan, 0);   // sin posición
 });
 
-test('el botón de sonido recorre: todo, solo efectos, apagado', () => {
-  assert.equal(SoundMix.nextMode('all'), 'sfx');
-  assert.equal(SoundMix.nextMode('sfx'), 'off');
-  assert.equal(SoundMix.nextMode('off'), 'all');
-});
-
-test('una preferencia guardada que no se entiende vale como todo encendido', () => {
-  assert.equal(SoundMix.readMode('sfx'), 'sfx');
-  assert.equal(SoundMix.readMode('off'), 'off');
-  assert.equal(SoundMix.readMode(null), 'all');
-  assert.equal(SoundMix.readMode('basura'), 'all');
-  assert.equal(SoundMix.nextMode('basura'), 'sfx');
-});
-
 test('lo guardado de antes se lee como volúmenes', () => {
   assert.deepEqual(SoundMix.readSettings('all'), { sfx: 100, music: 100, muted: false });
   assert.deepEqual(SoundMix.readSettings('sfx'), { sfx: 100, music: 0, muted: false });

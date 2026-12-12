@@ -7,8 +7,6 @@
  *       data: un gameLogicFrame; me: mi id (null si miro); width: ancho del mundo en px.
  *       Como mucho un sonido por tipo y por frame (el más fuerte), en este orden: disparo, comer,
  *       impacto, eliminacion, poder. pan va de -1 (izquierda) a 1 (derecha).
- *   SoundMix.nextMode(mode) -> mode     el botón de sonido: 'all' -> 'sfx' -> 'off' -> 'all'
- *   SoundMix.readMode(value) -> mode    una preferencia guardada; lo que no se entiende vale 'all'
  *
  * Volumen (el panel de sonido): { sfx, music, muted }, volúmenes de 0 a 100 en pasos de 5.
  *   SoundMix.readSettings(raw) -> settings   lo guardado: JSON o uno de los modos de antes
@@ -34,7 +32,6 @@
   const PAN_MINE = 0.25;     // lo propio se abre poco: sigue a mi serpiente sin irse del centro
   const PAN_OTHERS = 0.7;
   const ORDER = ['disparo', 'comer', 'impacto', 'eliminacion', 'poder'];
-  const MODES = ['all', 'sfx', 'off'];   // todo, solo efectos (sin música), apagado
 
   // De la posición en el mundo al paneo; sin posición o sin ancho, al centro
   function pan(x, width, scale) {
@@ -86,9 +83,6 @@
     return out;
   }
 
-  function readMode(value) { return MODES.indexOf(value) >= 0 ? value : 'all'; }
-  function nextMode(mode) { return MODES[(MODES.indexOf(readMode(mode)) + 1) % MODES.length]; }
-
   // ---- Volumen: dos deslizadores (efectos y música) de 0 a 100 en pasos de 5, y silencio
   const STEP = 5;
   const FULL = 100;
@@ -136,7 +130,7 @@
   }
 
   global.SoundMix = {
-    frame: frame, nextMode: nextMode, readMode: readMode,
+    frame: frame,
     clampVolume: clampVolume, readSettings: readSettings, volumeGain: volumeGain,
     toggleMute: toggleMute, iconLevel: iconLevel
   };

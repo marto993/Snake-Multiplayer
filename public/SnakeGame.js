@@ -33,7 +33,12 @@ document.addEventListener('DOMContentLoaded', function () {
   const Motion = window.Motion || null; // sin Motion, las posiciones se aplican al llegar (sin interpolar)
   const PadInput = window.PadInput || null; // sin PadInput, no hay mando
   const SoundMix = window.SoundMix || null; // sin SoundMix, la partida no suena
-  const Sound = window.Sound || { supported: false, cue: noop, play: noop, setScene: noop, setEnergy: noop, tick: noop, mode: function () { return 'off'; }, cycle: function () { return 'off'; } };
+  const Sound = window.Sound || {
+    supported: false, cue: noop, play: noop, setScene: noop, setEnergy: noop, tick: noop, onChange: noop,
+    settings: function () { return { sfx: 0, music: 0, muted: true }; },
+    setVolume: function () { return { sfx: 0, music: 0, muted: true }; },
+    toggleMute: function () { return { sfx: 0, music: 0, muted: true }; }
+  };
 
   const reportedErrors = new Set();
   function reportOnce(err) {
@@ -60,7 +65,6 @@ document.addEventListener('DOMContentLoaded', function () {
   const DIFFICULTY_NAMES = { easy: 'fácil', medium: 'medio', hard: 'difícil' };
   const BOT_LEVELS = [['easy', 'Fácil'], ['medium', 'Medio'], ['hard', 'Difícil'], ['extreme', 'Extremo']];
   const REMAINS_FADE_MS = 2000;         // los restos de un corte se apagan en sus últimos 2 s
-  const SOUND_LABELS = { all: 'Sonido: efectos y música', sfx: 'Sonido: solo efectos', off: 'Sonido apagado' };
 
   // Mensajes del servidor que llegan en inglés (spec 8.6). Los que ya llegan en español pasan igual.
   const SERVER_ERRORS_ES = {
@@ -716,8 +720,8 @@ document.addEventListener('DOMContentLoaded', function () {
       updateSpectatorIndicator();
     }
     if (!inField && (key === 32 || (key >= 37 && key <= 40)) && swallowsGameKeys(target)) event.preventDefault();
-    // M cambia el sonido en cualquier escena (en la partida no hay botón a la vista)
-    if (key === 77 && !inField && !event.repeat) { cycleSound(); return; }
+    // M silencia o devuelve el sonido en cualquier escena
+    if (key === 77 && !inField && !event.repeat) { toggleMute(); return; }
 
     // No permitir controles si se está mirando
     if (isSpectating) return;
@@ -2506,23 +2510,24 @@ document.addEventListener('DOMContentLoaded', function () {
     new MutationObserver(syncSoundScene).observe(document.body, { attributes: true, attributeFilter: ['data-scene'] });
   }
 
-  // Sonido: el botón (lobby y sala) y la tecla M recorren todo, solo efectos y apagado
-  function showSoundMode(mode) {
-    if (!soundButton) return;
-    soundButton.dataset.sound = mode;
-    soundButton.setAttribute('aria-label', SOUND_LABELS[mode]);
-    soundButton.title = SOUND_LABELS[mode] + ' (tecla M)';
-  }
-  function cycleSound() {
+  // Sonido: la M silencia o lo devuelve en cualquier pantalla, con un aviso (en la partida el
+  // panel no está a la vista). El botón muestra el estado.
+  function toggleMute() {
     if (Sound.supported === false) return;
-    const mode = Sound.cycle();
-    showSoundMode(mode);
-    toast(SOUND_LABELS[mode], 'info', 1500);
+    const s = Sound.toggleMute();
+    toast(s.muted ? 'Sonido silenciado' : 'Sonido activado', 'info', 1500);
+  }
+  function showSound(s) {
+    if (!soundButton) return;
+    const level = SoundMix ? SoundMix.iconLevel(s) : 'off';
+    soundButton.dataset.sound = level;
+    soundButton.setAttribute('aria-label', level === 'off' ? 'Sonido (silenciado)' : 'Sonido');
   }
   if (soundButton) {
     soundButton.hidden = Sound.supported === false;
-    showSoundMode(Sound.mode());
-    soundButton.addEventListener('click', cycleSound);
+    showSound(Sound.settings());
+    Sound.onChange(showSound);
+    soundButton.addEventListener('click', toggleMute);
   }
   // Clic de la interfaz: botones, enlaces y opciones. El botón de disparo táctil no cuenta: ya suena el disparo.
   document.addEventListener('click', function (event) {

@@ -72,8 +72,8 @@
     <!-- Chrome persistente: wordmark y chip de perfil (visible en lobby y sala) -->
     <header id="topbar">
         <span class="wordmark" data-wordmark-target>snake</span>
-        <!-- Sonido: cada clic pasa de todo a solo efectos a apagado (data-sound lo pone SnakeGame.js) -->
-        <button type="button" id="soundButton" class="btn-icon sound-toggle" data-sound="all" aria-label="Sonido: efectos y música" title="Sonido: efectos y música (tecla M)">
+        <!-- Sonido: un clic silencia o devuelve el sonido (data-sound: high, low u off, lo pone SnakeGame.js) -->
+        <button type="button" id="soundButton" class="btn-icon sound-toggle" data-sound="high" aria-label="Sonido" title="Sonido (la tecla M silencia)">
             <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 7.6h2.6l4-3.2v11.2l-4-3.2H3z"/>
                 <path class="sound-wave-near" d="M12.4 7.8a3.2 3.2 0 0 1 0 4.4"/>

@@ -300,7 +300,7 @@ body:not([data-scene="lobby"]):not([data-scene="room"]) #dock { transform: trans
 .btn-icon.sound-toggle:hover { border-color: rgba(94, 216, 196, 0.45); background-color: rgba(28, 28, 41, 0.94); }
 .sound-toggle[hidden] { display: none; }   /* sin Web Audio no hay botón */
 .sound-toggle .sound-cross { display: none; }
-.sound-toggle[data-sound="sfx"] .sound-wave-far,
+.sound-toggle[data-sound="low"] .sound-wave-far,
 .sound-toggle[data-sound="off"] .sound-wave-near,
 .sound-toggle[data-sound="off"] .sound-wave-far { display: none; }
 .sound-toggle[data-sound="off"] .sound-cross { display: inline; }
