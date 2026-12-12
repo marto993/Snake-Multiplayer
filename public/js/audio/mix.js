@@ -10,6 +10,14 @@
  *   SoundMix.nextMode(mode) -> mode     el botón de sonido: 'all' -> 'sfx' -> 'off' -> 'all'
  *   SoundMix.readMode(value) -> mode    una preferencia guardada; lo que no se entiende vale 'all'
  *
+ * Volumen (el panel de sonido): { sfx, music, muted }, volúmenes de 0 a 100 en pasos de 5.
+ *   SoundMix.readSettings(raw) -> settings   lo guardado: JSON o uno de los modos de antes
+ *                                            ('sfx' es música en 0, 'off' es silencio)
+ *   SoundMix.clampVolume(v) -> 0..100        redondeado a 5; lo que no es un número vale 100
+ *   SoundMix.volumeGain(percent) -> 0..1     la curva: el porcentaje al cuadrado
+ *   SoundMix.toggleMute(settings) -> settings     con los dos volúmenes en 0, vuelven a 100
+ *   SoundMix.iconLevel(settings) -> 'high' | 'low' | 'off'
+ *
  * Lo propio suena a pleno y casi al centro; lo ajeno, más bajo y del lado donde ocurre. Las comidas
  * y los poderes ajenos no suenan: con 8 serpientes hay unas 12 comidas por segundo.
  */
@@ -81,5 +89,55 @@
   function readMode(value) { return MODES.indexOf(value) >= 0 ? value : 'all'; }
   function nextMode(mode) { return MODES[(MODES.indexOf(readMode(mode)) + 1) % MODES.length]; }
 
-  global.SoundMix = { frame: frame, nextMode: nextMode, readMode: readMode };
+  // ---- Volumen: dos deslizadores (efectos y música) de 0 a 100 en pasos de 5, y silencio
+  const STEP = 5;
+  const FULL = 100;
+  // Lo que guardaban los tres modos de antes
+  const LEGACY = {
+    all: { sfx: FULL, music: FULL, muted: false },
+    sfx: { sfx: FULL, music: 0, muted: false },
+    off: { sfx: FULL, music: FULL, muted: true }
+  };
+
+  // Un volumen válido: entero de 0 a 100 en pasos de 5; lo que no es un número vale 100
+  function clampVolume(v) {
+    const n = Number(v);
+    if (v === null || v === undefined || v === '' || typeof v === 'boolean' || !isFinite(n)) return FULL;
+    return Math.min(FULL, Math.max(0, Math.round(n / STEP) * STEP));
+  }
+
+  // Lo guardado en localStorage: JSON { sfx, music, muted } o uno de los modos de antes
+  function readSettings(raw) {
+    const legacy = LEGACY[raw];
+    if (legacy) return { sfx: legacy.sfx, music: legacy.music, muted: legacy.muted };
+    let o = null;
+    try { o = JSON.parse(raw); } catch (e) { o = null; }
+    if (!o || typeof o !== 'object') o = {};
+    return { sfx: clampVolume(o.sfx), music: clampVolume(o.music), muted: !!o.muted };
+  }
+
+  // El oído no oye el volumen en línea recta: con el cuadrado, el 50 % baja 12 dB y se oye a la mitad
+  function volumeGain(percent) {
+    const v = clampVolume(percent) / FULL;
+    return v * v;
+  }
+
+  // Silenciar no toca los volúmenes. Con los dos en 0, silenciar o no se oiría igual: vuelven a 100
+  function toggleMute(s) {
+    if (!s.sfx && !s.music) return { sfx: FULL, music: FULL, muted: false };
+    return { sfx: s.sfx, music: s.music, muted: !s.muted };
+  }
+
+  // Icono del botón: tachado sin sonido, una onda hasta el 50 %, dos ondas por encima
+  function iconLevel(s) {
+    const top = Math.max(s.sfx, s.music);
+    if (s.muted || !top) return 'off';
+    return top > FULL / 2 ? 'high' : 'low';
+  }
+
+  global.SoundMix = {
+    frame: frame, nextMode: nextMode, readMode: readMode,
+    clampVolume: clampVolume, readSettings: readSettings, volumeGain: volumeGain,
+    toggleMute: toggleMute, iconLevel: iconLevel
+  };
 })(typeof window !== 'undefined' ? window : this);
