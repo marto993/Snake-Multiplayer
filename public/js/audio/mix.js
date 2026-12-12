@@ -12,7 +12,7 @@
  *   SoundMix.readSettings(raw) -> settings   lo guardado: JSON o uno de los modos de antes
  *                                            ('sfx' es música en 0, 'off' es silencio)
  *   SoundMix.clampVolume(v) -> 0..100        redondeado a 5; lo que no es un número vale 100
- *   SoundMix.volumeGain(percent) -> 0..1     la curva: el porcentaje al cuadrado
+ *   SoundMix.volumeGain(percent) -> 0..1     la curva: lineal, el 50 % baja 6 dB
  *   SoundMix.toggleMute(settings) -> settings     con los dos volúmenes en 0, vuelven a 100
  *   SoundMix.iconLevel(settings) -> 'high' | 'low' | 'off'
  *
@@ -110,10 +110,12 @@
     return { sfx: clampVolume(o.sfx), music: clampVolume(o.music), muted: !!o.muted };
   }
 
-  // El oído no oye el volumen en línea recta: con el cuadrado, el 50 % baja 12 dB y se oye a la mitad
+  // Lineal: el 50 % baja 6 dB, el 25 % 12 y el 10 % 20. Los sonidos ya salen bajos (comer pica en
+  // -25 dB y la música del menú anda en -37), así que no hay mucho que bajar antes de que dejen de
+  // oírse. Con el cuadrado el 50 % bajaba 12 dB: comer quedaba al nivel de la música, que lo tapaba,
+  // y la música casi no se oía; la mitad de abajo del deslizador era silencio.
   function volumeGain(percent) {
-    const v = clampVolume(percent) / FULL;
-    return v * v;
+    return clampVolume(percent) / FULL;
   }
 
   // Silenciar no toca los volúmenes. Con los dos en 0, silenciar o no se oiría igual: vuelven a 100

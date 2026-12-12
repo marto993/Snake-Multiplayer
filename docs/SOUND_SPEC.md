@@ -108,19 +108,21 @@ Una partida entera de 30 s con todos los efectos encima, con 4 u 8 serpientes, l
 
 Quien juega elige dos volúmenes, Efectos y Música, y puede silenciar todo. Los volúmenes son enteros de 0 a 100 en pasos de 5 y empiezan en 100. Reemplazaron a tres modos que había antes: todo, solo efectos y apagado.
 
-**La curva.** El oído no percibe el volumen en línea recta: con una ganancia proporcional al porcentaje, el 50 % suena casi igual que el 100 %. La ganancia es el porcentaje al cuadrado (`volumeGain`, `public/js/audio/mix.js:114`):
+**La curva.** La ganancia es el porcentaje, en línea recta (`volumeGain`, `public/js/audio/mix.js:117`):
 
 | Deslizador | Ganancia | Nivel |
 |---|---|---|
 | 100 % | 1 | 0 dB (los niveles medidos de este documento) |
-| 70 % | 0,49 | -6 dB |
-| 50 % | 0,25 | -12 dB |
-| 20 % | 0,04 | -28 dB |
-| 5 % | 0,0025 | -52 dB |
+| 50 % | 0,5 | -6 dB |
+| 25 % | 0,25 | -12 dB |
+| 10 % | 0,1 | -20 dB |
+| 5 % | 0,05 | -26 dB |
 
-**En el motor.** `engine.setVolume(efectos, música)` (`public/js/audio/engine.js:513`) multiplica dos grupos de nodos con un cambio de 30 ms, para que mover un deslizador no haga chasquidos. Los efectos pasan por su salida seca y por un nodo de envío a la cola (`sfxSend`); la música, por el par seco y cola que ya la dejaba debajo de los efectos. El volumen general (`MASTER`) no cambia y sigue siendo el que usa el silencio para apagarse sin chasquido. Medido fuera de línea en Chromium y en Firefox, al 100 % comer y la música del menú quedan a 0,2 dB de lo que daban antes de existir el volumen, y al 50 % bajan 12 dB (11,6 la música en Firefox).
+Primero fue el porcentaje al cuadrado, que en teoría sigue mejor al oído (el 50 % bajaba 12 dB). Al usarlo, por debajo del 50 % casi no se oía nada. El motivo está en los niveles: los sonidos ya salen bajos (comer pica en -25 dB y la música del menú anda en -37), así que hay poco margen antes de que dejen de oírse. A -12 dB, comer queda al nivel de la música y ella lo tapa, y la música sola queda en -49 dB. Con la recta, ese punto pasa al 25 % y casi todo el recorrido del deslizador se oye. Del 100 % al 50 % el cambio es más suave (6 dB).
 
-**Silencio y suspensión.** Silenciar no toca los volúmenes: al volver se oyen como estaban. Mover un deslizador quita el silencio. Con silencio o con los dos volúmenes en 0, el contexto se suspende. Con la música en 0 no se agenda música, y con los efectos en 0 no se sintetizan. Quitar o poner el silencio con los dos volúmenes en 0 los devuelve a 100, para que la M siempre haga algo que se oye (`toggleMute`, `mix.js:120`).
+**En el motor.** `engine.setVolume(efectos, música)` (`public/js/audio/engine.js:513`) multiplica dos grupos de nodos con un cambio de 30 ms, para que mover un deslizador no haga chasquidos. Los efectos pasan por su salida seca y por un nodo de envío a la cola (`sfxSend`); la música, por el par seco y cola que ya la dejaba debajo de los efectos. El volumen general (`MASTER`) no cambia y sigue siendo el que usa el silencio para apagarse sin chasquido. Medido fuera de línea en Chromium y en Firefox, con ganancia 1 comer y la música del menú quedan a 0,2 dB de lo que daban antes de existir el volumen, y con ganancia 0,25 bajan 12 dB (11,6 la música en Firefox): el motor sigue la ganancia pedida.
+
+**Silencio y suspensión.** Silenciar no toca los volúmenes: al volver se oyen como estaban. Mover un deslizador quita el silencio. Con silencio o con los dos volúmenes en 0, el contexto se suspende. Con la música en 0 no se agenda música, y con los efectos en 0 no se sintetizan. Quitar o poner el silencio con los dos volúmenes en 0 los devuelve a 100, para que la M siempre haga algo que se oye (`toggleMute`, `mix.js:122`).
 
 **Lo guardado.** Se guarda en `localStorage`, con la misma clave que usaban los modos (`snakeSound`), como JSON: `{"sfx":80,"music":40,"muted":false}`. `readSettings` (`mix.js:104`) también entiende los valores viejos: `all` es todo en 100, `sfx` es la música en 0 y `off` es silencio. Lo que no se entiende vale 100 y 100 sin silencio. Si otra pestaña del juego cambia el sonido, esta la sigue (evento `storage`).
 
@@ -161,7 +163,7 @@ En `public/SnakeGame.js`, los puntos de enganche son `dispatchTimelineFrame` (ef
 | Espera de la música del final | 2,4 s | `score.js:48` |
 | Volúmenes y paneos de la mezcla | ver la tabla de mezcla | `mix.js:25` |
 | Volumen de efectos y música: paso / inicio | 5 / 100 | `mix.js:87` |
-| Curva del volumen | el porcentaje al cuadrado | `mix.js:114` |
+| Curva del volumen | lineal: el 50 % baja 6 dB | `mix.js:117` |
 | Cambio de volumen | 30 ms | `engine.js:513` |
 | Pulso de los últimos 10 s | 0,7 | `sound.js:47` |
 | Pausa mínima del mismo sonido | 30 ms | `sound.js:46` |

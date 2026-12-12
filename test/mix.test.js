@@ -137,7 +137,10 @@ test('los volúmenes guardados se redondean a pasos de 5 dentro de 0 a 100', () 
 test('la curva de volumen va de silencio a pleno y siempre crece', () => {
   assert.equal(SoundMix.volumeGain(0), 0);
   assert.equal(SoundMix.volumeGain(100), 1);
-  assert.equal(SoundMix.volumeGain(50), 0.25);
+  // lineal: el 50 % baja 6 dB y el 25 %, 12. Con el cuadrado, debajo del 50 % no se oía nada
+  assert.equal(SoundMix.volumeGain(50), 0.5);
+  assert.equal(SoundMix.volumeGain(25), 0.25);
+  assert.ok(20 * Math.log10(SoundMix.volumeGain(10)) >= -20);
   for (let v = 5; v <= 100; v += 5) assert.ok(SoundMix.volumeGain(v) > SoundMix.volumeGain(v - 5));
 });
 
