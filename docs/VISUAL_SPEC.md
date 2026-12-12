@@ -430,7 +430,7 @@ Visibilidad del chrome persistente según la escena (CSS de LAYOUT sobre `body[d
 
 | Elemento | intro / login | lobby / room | game / final |
 |---|---|---|---|
-| `#topbar` (wordmark y chip de perfil) | oculto | visible | oculto |
+| `#topbar` (wordmark, chip de perfil y botón de sonido) | intro: oculto; login: solo el botón de sonido | visible | oculto |
 | `#dock` y `#dockToggle` | oculto | visible | oculto |
 | `#gameFooter` | solo en login | visible | oculto |
 
@@ -639,7 +639,7 @@ Responsables: LAYOUT (marcado y estilos), INTEGRADOR (contenido), ESCENAS (anima
 
 El panel de jugadores en línea y el perfil se ven en lobby y en sala, porque invitar se hace desde la sala.
 
-**Botón de sonido (`#soundButton` dentro de `#topbar`).** Un `button.btn-icon.sound-toggle` redondo de 44 px, a la izquierda del chip de perfil, con el borde y el fondo del chip. Cada clic pasa al modo siguiente: todo, solo efectos y apagado (`docs/SOUND_SPEC.md`). El modo va en `data-sound` (`all`, `sfx`, `off`) y cambia el icono: un parlante con dos ondas, con una, o tachado y en `--bio-ink-3`. El `aria-label` dice el modo. Si el navegador no tiene Web Audio, el botón no se muestra.
+**Botón de sonido (`#soundButton` dentro de `#topbar`).** Un `button.btn-icon.sound-toggle` redondo de 44 px en la esquina, a la derecha del chip de perfil, con el borde y el fondo del chip. En el login la barra muestra solo este botón. En la partida hay otro igual de 32 px al principio de `.hud-bar` (`#soundButtonHud`, dentro de `.hud-goal`: a la derecha lo taparían los avisos), y en pantallas táctiles un botón transparente de `#touchControls` (`.touch-sound`) queda encima de él, porque la zona del joystick cubre el HUD. Los tres abren el mismo panel (`#soundPanel`, Popover API con respaldo en `public/js/ui/sound-panel.js`), ubicado por JS junto al botón que lo abrió: membrana de 292 px como el panel de perfil, título "Sonido", el interruptor "Silenciar" (`aria-pressed`, apretado se llena de `--bio-turquoise`) y dos deslizadores nativos, Efectos y Música (0 a 100 en pasos de 5, `aria-valuetext` "80 %"): lo recorrido es un trazo de `#2F7F76` a turquesa, lo que falta una línea de puntos y la perilla una estrella de 18 px con halo (22 px con puntero grueso). Con silencio, el panel pasa a gris. Se cierra con Escape, clic afuera, al cambiar de escena y al empezar la cuenta regresiva. El icono del botón va en `data-sound` (`high`, `low`, `off`): dos ondas, una, o tachado en `--bio-ink-3`; el `aria-label` dice "Sonido" o "Sonido (silenciado)". Sin Web Audio, los botones no se muestran.
 
 **Chip de perfil (`#profileView` dentro de `#topbar`).** `#topbar` es una barra fija de 64 px (56 en móvil) sin fondo propio: el wordmark a la izquierda (Fraunces itálica 300, 32 px, luz estelar `--bio-pearl`) y el chip a la derecha. El chip es un `button.profile-chip` en forma de píldora de 44 px de alto con un orbe de 32 px (degradado radial de `--bio-turquoise` a `--bio-deep-blue`, inicial del nombre en Fraunces 18 px `--bio-ink-on-turquoise`), el nombre en Recursive 600 16 px y, en desktop, "{n} victorias" en 14 px `--bio-ink-3`. Clic o Enter abre `.profile-popover` (membrana `--bio-radius-lg`, 300 px, anclada debajo del chip): aparece con opacidad, `translateY(-8px)` a 0 y escala 0,98 a 1 en 360 ms con `--bio-ease-out`; Escape o clic afuera lo cierra en 240 ms. Contiene `#profileInfo` (estadísticas, ver 4.21) y `.profile-actions` con `#leaderboardButton` (secundario) y `#resetProfileButton` (silencioso, texto coral suave en hover). `aria-expanded` y `aria-controls` en el chip.
 
@@ -1323,7 +1323,7 @@ Responsables: LAYOUT (textos estáticos del HTML), INTEGRADOR (textos generados)
 | Leyenda de `#difficultyPicker` | Nivel |
 | Opciones de nivel (nombre y pista) | Fácil: Más lenta y con más comida / Medio: Equilibrado / Difícil: Más rápida, con disparos veloces |
 | `.config-info` | El escudo de inmunidad bloquea un disparo y se gasta. |
-| `.controls-hint` `player` | Muévete con Flechas / WASD (dos a la vez, en diagonal) o con un mando. Espacio, Clic o A del mando para disparar: cada disparo cuesta un segmento. M cambia el sonido. |
+| `.controls-hint` `player` | Muévete con Flechas / WASD (dos a la vez, en diagonal) o con un mando. Espacio, Clic o A del mando para disparar: cada disparo cuesta un segmento. M silencia el sonido. |
 | `.controls-hint` `spectator` | Estás viendo la partida en vivo. |
 | `.controls-hint` `touch` | La partida se juega con el teléfono en horizontal. Apoya el pulgar en cualquier parte de la pantalla y arrástralo hacia donde quieras ir; el botón de la derecha dispara: cada disparo cuesta un segmento. |
 | `#spectatorBanner` | Modo espectador |
@@ -1384,7 +1384,7 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | Eliminación que termina la partida | Sin toast (lo cuenta el final) | |
 | `gamepadconnected` | Mando conectado: stick o cruceta para moverte, A o gatillo derecho para disparar | info, 3500 ms |
 | `gamepaddisconnected` | Mando desconectado | info, 2500 ms |
-| Botón de sonido o tecla M | Sonido: efectos y música / Sonido: solo efectos / Sonido apagado | info, 1500 ms |
+| Tecla M | Sonido silenciado / Sonido activado | info, 1500 ms |
 | `consumableEvents` (otro) | Sin toast | |
 | `profileLoaded` | Sin toast (lo dice la intro o la escena) | |
 | `backToMenuSuccess` | Sin toast | |
