@@ -164,7 +164,7 @@ La copia de respaldo de `scenes.js` (la que usa si `Arena` no cargó) tiene los 
 
 Dos familias de Google Fonts cubren los tres roles pedidos (display, interfaz y cifras):
 
-- **Display: Fraunces, solo itálica.** Es una serif variable con eje `SOFT` (redondea terminales) y `WONK` (inclina letras de forma irregular). Con SOFT 100 y WONK 1 las letras parecen blandas y orgánicas, como el cuerpo de gas de las criaturas; la itálica sugiere deriva. Con peso 200 a 340 los trazos son finos, y el resplandor de luz estelar (sección 2.2) los rodea sin cerrarlos con un contorno. Uso: título de la intro, wordmark, títulos de overlays, número de la cuenta regresiva, nombre del campeón, contador gigante de la arena. Nunca por debajo de 32 px (el corte cargado es el óptico de 144, que a tamaños chicos se vuelve frágil).
+- **Display: Fraunces, solo itálica.** Es una serif variable con eje `SOFT` (redondea terminales) y `WONK` (inclina letras de forma irregular). Con SOFT 100 y WONK 1 las letras parecen blandas y orgánicas, como el cuerpo de gas de las criaturas; la itálica sugiere deriva. Con peso 200 a 340 los trazos son finos, y el resplandor de luz estelar (sección 2.2) los rodea sin cerrarlos con un contorno. Uso: título de la intro, wordmark, títulos de overlays, número de la cuenta regresiva, nombre del campeón, contador gigante de la arena. Los tres wordmarks (título de la intro, login y barra superior) son el logo y van en peso 600, junto al símbolo de la criatura (4.5); el resto sigue en 300. Nunca por debajo de 32 px (el corte cargado es el óptico de 144, que a tamaños chicos se vuelve frágil).
 - **Interfaz: Recursive, con eje MONO en 0.** Sans humanista de lectura clara, con tildes y signos de apertura completos en el subset latino. Uso: todo el texto de interfaz, botones, listas, toasts, etiquetas de nombre en la arena.
 - **Cifras: Recursive con `font-variation-settings: "MONO" 1`.** La misma familia en su variante monoespaciada. Así el temporizador, los puntajes y los códigos de sala no bailan al cambiar de dígito, y no hace falta una tercera descarga. Se usa solo para cifras que cambian en vivo y para el código de sala. Nunca para etiquetas de texto.
 
@@ -513,7 +513,7 @@ Responsable: LAYOUT. Este árbol fija la ubicación de cada ID del contrato. Los
 body[data-scene]
 ├─ canvas#backdrop
 ├─ header#topbar                       (extensión)
-│  ├─ span.wordmark[data-wordmark-target]      "snake"
+│  ├─ span.wordmark[data-wordmark-target]      svg.logo-mark + "snake"
 │  └─ div#profileView                  (chip + popover, ver 4.9)
 │     ├─ button.profile-chip[aria-expanded]
 │     └─ div.profile-popover
@@ -521,12 +521,12 @@ body[data-scene]
 │        └─ div.profile-actions > #leaderboardButton, #resetProfileButton
 ├─ main#scenes
 │  ├─ section#scene-intro.scene
-│  │  ├─ h1.intro-title  "snake"
+│  │  ├─ h1.intro-title  svg.logo-mark + "snake"
 │  │  ├─ p.intro-tagline
 │  │  └─ p.intro-prompt
 │  ├─ section#scene-login.scene
 │  │  └─ div.login-card
-│  │     ├─ span.login-wordmark[data-wordmark-target]  "snake"
+│  │     ├─ span.login-wordmark[data-wordmark-target]  svg.logo-mark + "snake"
 │  │     └─ div#loginView > label[for=username], input#username, p.field-help,
 │  │                        #joinButton, #loginLeaderboardButton
 │  ├─ section#scene-lobby.scene
@@ -570,11 +570,12 @@ Notas para LAYOUT:
 - Se conservan los atributos que el JS actual usa: `#resetProfileButton` (sin `onclick` en línea: el listener lo pone SnakeGame.js, para que la CSP no tenga que permitir manejadores en línea), `maxlength` de `#username` (20) y `#roomId` (6), y los `value` de los radios de `#difficultyPicker` (`easy`, `medium` y `hard`, con `medium` marcado).
 - `#roomId` usa cifras MONO, interletrado 0,12em y `text-transform: uppercase` (es un dato, no una etiqueta).
 - `body` tiene `overflow-x: hidden` y fondo `--bio-abyss-900`.
+- Logo: la criatura con forma de s y su disparo dorado, más "snake" en Fraunces itálica 600. El símbolo es `<symbol id="logo-snake">` en el sprite de iconos, con colores fijos (cuerpo `#5ED8C4`, veta `#A8EADF` al 55 %, ojos `#F6F3EE` y `#030307` con párpado plano y línea `#2F7F76`, disparo `#EAC255`); lo genera `tools/brand/logo.js` y una prueba exige que el sprite coincida, así que no se edita a mano. Cada wordmark lo usa con `<svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#logo-snake"/></svg>snake`: el símbolo mide 1,05em de alto y deja 0,2em de aire, el lector de pantalla lee solo "snake" y el conjunto no se parte en dos líneas. El resplandor va en CSS (`drop-shadow(0 0 0.12em rgba(94, 216, 196, 0.45))`), no en el SVG: un filtro SVG dejaba ver el borde de su región junto al disparo. El favicon es el mismo símbolo sobre una baldosa `#07070D` de esquinas redondeadas al 22 % (`public/favicon.svg`, con `favicon-32.png` y `apple-touch-icon.png` de respaldo).
 - Iconos: SVG en línea, trazo de 1,75 px, extremos redondeados, `currentColor`, retícula de 20 px. Se necesitan: magnetosfera (escudo, símbolo `#i-medusa`), agujero negro (boca grande, `#i-anemona`), estrella triple (abanico, `#i-estrella`), planeta (comida, `#i-plankton`), ojo (espectador), actualizar, cerrar, chevron, corazón (pie), y los tres logos del pie que ya existen. Sin emojis en ningún lugar.
 
 ### 4.6 Intro
 
-Propósito: abrir en órbita, junto al borde de un planeta, y mostrar en tres segundos de qué se trata. Layout: pantalla completa, todo centrado. Título `h1.intro-title` en Fraunces itálica a `--bio-fs-display`, color `--bio-pearl` con luz estelar: un resplandor ancho y tenue (`0 0 28px` perla al 16 % y `0 0 90px` verde azulado al 10 %), sin aro de color pegado a la letra. Debajo, a 16 px, `p.intro-tagline` en Recursive 18 px `--bio-ink-2`. `p.intro-prompt` a 18vh del borde inferior, Recursive 16 px `--bio-ink`, con el aviso "Pulsa cualquier tecla para entrar en órbita" (o "Toca la pantalla para entrar en órbita" con `pointer: coarse`).
+Propósito: abrir en órbita, junto al borde de un planeta, y mostrar en tres segundos de qué se trata. Layout: pantalla completa, todo centrado. Título `h1.intro-title`: el logo (4.5), en Fraunces itálica 600 a `--bio-fs-display`, color `--bio-pearl` con luz estelar: un resplandor ancho y tenue (`0 0 28px` perla al 16 % y `0 0 90px` verde azulado al 10 %), sin aro de color pegado a la letra. Debajo, a 16 px, `p.intro-tagline` en Recursive 18 px `--bio-ink-2` con la frase "come, apunta, dispara." ("dispara." en `--bio-lime`, ver 8.1). `p.intro-prompt` a 18vh del borde inferior, Recursive 16 px `--bio-ink`, con el aviso "Pulsa cualquier tecla para entrar en órbita" (o "Toca la pantalla para entrar en órbita" con `pointer: coarse`).
 
 Secuencia completa (2800 ms), coordinada por ESCENAS entre `scenes.js` y `backdrop.js`:
 
@@ -582,7 +583,7 @@ Secuencia completa (2800 ms), coordinada por ESCENAS entre `scenes.js` y `backdr
 2. **150 ms.** Un único punto perla `#F6F3EE` se enciende al 40 % del ancho y 55 % del alto: sube en 120 ms con el tamaño a × 1,8 (vuelve a × 1 en 300 ms), baja al 35 % en 900 ms y se apaga en 1600 ms más. Es el primer destello.
 3. **400 a 1300 ms.** Una galaxia se enciende desde ese punto: 48 puntos en dos brazos espirales de 24 que dan 1,25 vueltas, de radio 18 a 400 px por la escala de la pantalla (`min(ancho, alto) / 900`, entre 0,45 y 1,3), achatados al 82 % en vertical y con ±10 px de azar. Cada punto se enciende con la misma curva del primero; el encendido avanza desde el centro a 0,45 × escala px por ms, más un azar de ±60 ms. El tercio interior de cada brazo es el núcleo cálido (60 % dorado pálido `#FFF2D6`, 40 % ámbar `#FFD9A8`); el resto toma los colores de temperatura de las estrellas (4.4). La galaxia queda detrás del planeta. A la vez, desde los 400 ms, el fondo pasa en 1200 ms al ambiente `intro` sin estrellas, Vía Láctea ni siluetas y con la nebulosa en 0,15: aparecen el color del vacío, el borde del planeta con su atmósfera y el resplandor que sube desde el horizonte.
 4. **900 a 2100 ms.** Una criatura de gas de 12 segmentos (separados 16 px, de 18 px de ancho en la cabeza a 10 px en la cola) entra por la izquierda al 35 % del alto, avanza ondulando en una senoide (amplitud 40 px, longitud de onda 420 px) y sale por la derecha. Es pariente de las serpientes de la arena: halo verde azulado, tres capas de gas `rgba(94,216,196,0.30)` cada vez más angostas y densas con un núcleo más claro `rgba(214,246,240,0.20)`, estrellitas blancas que titilan adentro (una cada dos segmentos) y dos ojos perla `#F6F3EE` con pupila `#030307`. Deja polvo estelar sin gravedad detrás de la cola (60 % verde azulado `#5ED8C4`, 25 % dorado suave `#F6DC94`, 15 % perla) y del medio del cuerpo (verde azulado), que deriva y se apaga en 0,8 a 1,7 segundos. Se dibuja en `#backdrop`, delante del polvo cercano.
-5. **1100 a 2200 ms.** El título se revela siguiendo a la criatura: `mask-image` con un degradado lineal de borde suave (30 % del ancho) cuya posición sigue la x de la cabeza menos 30 px (`Backdrop.introCreatureX()`, **extensión**) y nunca va más lento que el reloj: a los 1100 ms del revelado queda completo. A la vez, el peso pasa de 200 a 300, el interletrado de 0,08em a -0,01em y el resplandor de 0 a pleno, todo en 1100 ms con `--bio-ease-out`.
+5. **1100 a 2200 ms.** El título se revela siguiendo a la criatura: `mask-image` con un degradado lineal de borde suave (30 % del ancho) cuya posición sigue la x de la cabeza menos 30 px (`Backdrop.introCreatureX()`, **extensión**) y nunca va más lento que el reloj: a los 1100 ms del revelado queda completo. A la vez, el peso pasa de 400 a 600, el interletrado de 0,08em a -0,01em y el resplandor de 0 a pleno, todo en 1100 ms con `--bio-ease-out`.
 6. **2000 a 2500 ms.** La línea `p.intro-tagline` sube 10 px y aparece en 500 ms.
 7. **2500 a 2800 ms.** Aparece `p.intro-prompt` con un fundido de 300 ms y, al terminar la secuencia, respira (opacidad entre 1 y 0,55, ciclo de 2400 ms con `--bio-ease-in-out`). Desde los 2400 ms, el fondo llega en 900 ms al ambiente `intro` completo: estrellas, Vía Láctea, nebulosa y las dos siluetas. Si hay saludo (`opts.greeting`), en lugar del aviso se muestra "Hola de nuevo, {nombre}" y se avanza solo a lobby a los 700 ms.
 
@@ -596,7 +597,7 @@ Salida de la intro: el wordmark viaja. Scenes mide el destino `[data-wordmark-ta
 
 Propósito: pedir un nombre y nada más. Layout desktop y móvil: columna centrada de hasta 420 px de ancho, centrada verticalmente.
 
-- `.login-wordmark`: Fraunces itálica 300 a 72 px (48 px por debajo de 480 px de ancho), `--bio-turquoise-soft` con glow. Debajo, Recursive 16 px `--bio-ink-2`: "Multijugador en tiempo real".
+- `.login-wordmark`: el logo (4.5), en Fraunces itálica 600 a 72 px (48 px por debajo de 480 px de ancho), `--bio-pearl` con luz estelar. Debajo, Recursive 16 px `--bio-ink-2`: "come, apunta, dispara.", con "dispara." en `--bio-lime`.
 - `.login-card`: membrana (`--bio-panel`, borde 1 px `--bio-panel-border`, `--bio-radius-membrane`, padding 32 px; 24 px en móvil).
 - `label[for=username]` Recursive 600 16 px; `#username` de 52 px de alto, 18 px; `p.field-help` 14 px `--bio-ink-3` debajo.
 - `#joinButton`: botón principal lima de ancho completo, 52 px de alto, respira. Mientras se espera `profileLoaded` muestra "Entrando…" y queda deshabilitado (INTEGRADOR).
@@ -641,7 +642,7 @@ El panel de jugadores en línea y el perfil se ven en lobby y en sala, porque in
 
 **Botón de sonido (`#soundButton` dentro de `#topbar`).** Un `button.btn-icon.sound-toggle` redondo de 44 px en la esquina, a la derecha del chip de perfil, con el borde y el fondo del chip. En el login la barra muestra solo este botón. En la partida hay otro igual de 32 px al principio de `.hud-bar` (`#soundButtonHud`, dentro de `.hud-goal`: a la derecha lo taparían los avisos), y en pantallas táctiles un botón transparente de `#touchControls` (`.touch-sound`) queda encima de él, porque la zona del joystick cubre el HUD. Los tres abren el mismo panel (`#soundPanel`, Popover API con respaldo en `public/js/ui/sound-panel.js`), ubicado por JS junto al botón que lo abrió: membrana de 292 px como el panel de perfil, título "Sonido", el interruptor "Silenciar" (`aria-pressed`, apretado se llena de `--bio-turquoise`) y dos deslizadores nativos, Efectos y Música (0 a 100 en pasos de 5, `aria-valuetext` "80 %"): lo recorrido es un trazo de `#2F7F76` a turquesa, lo que falta una línea de puntos y la perilla una estrella de 18 px con halo (22 px con puntero grueso). Con silencio, el panel pasa a gris. Se cierra con Escape, clic afuera, al cambiar de escena y al empezar la cuenta regresiva. El icono del botón va en `data-sound` (`high`, `low`, `off`): dos ondas, una, o tachado en `--bio-ink-3`; el `aria-label` dice "Sonido" o "Sonido (silenciado)". Sin Web Audio, los botones no se muestran.
 
-**Chip de perfil (`#profileView` dentro de `#topbar`).** `#topbar` es una barra fija de 64 px (56 en móvil) sin fondo propio: el wordmark a la izquierda (Fraunces itálica 300, 32 px, luz estelar `--bio-pearl`) y el chip a la derecha. El chip es un `button.profile-chip` en forma de píldora de 44 px de alto con un orbe de 32 px (degradado radial de `--bio-turquoise` a `--bio-deep-blue`, inicial del nombre en Fraunces 18 px `--bio-ink-on-turquoise`), el nombre en Recursive 600 16 px y, en desktop, "{n} victorias" en 14 px `--bio-ink-3`. Clic o Enter abre `.profile-popover` (membrana `--bio-radius-lg`, 300 px, anclada debajo del chip): aparece con opacidad, `translateY(-8px)` a 0 y escala 0,98 a 1 en 360 ms con `--bio-ease-out`; Escape o clic afuera lo cierra en 240 ms. Contiene `#profileInfo` (estadísticas, ver 4.21) y `.profile-actions` con `#leaderboardButton` (secundario) y `#resetProfileButton` (silencioso, texto coral suave en hover). `aria-expanded` y `aria-controls` en el chip.
+**Chip de perfil (`#profileView` dentro de `#topbar`).** `#topbar` es una barra fija de 64 px (56 en móvil) sin fondo propio: el logo a la izquierda (4.5: símbolo y "snake" en Fraunces itálica 600, 32 px, `--bio-pearl`; 22 px por debajo de 480 px de ancho, para que el botón del dock, que en pantallas de hasta 768 px se ubica a su derecha según `--bio-topbar-logo`, no tape el chip) y el chip a la derecha. El chip es un `button.profile-chip` en forma de píldora de 44 px de alto con un orbe de 32 px (degradado radial de `--bio-turquoise` a `--bio-deep-blue`, inicial del nombre en Fraunces 18 px `--bio-ink-on-turquoise`), el nombre en Recursive 600 16 px y, en desktop, "{n} victorias" en 14 px `--bio-ink-3`. Clic o Enter abre `.profile-popover` (membrana `--bio-radius-lg`, 300 px, anclada debajo del chip): aparece con opacidad, `translateY(-8px)` a 0 y escala 0,98 a 1 en 360 ms con `--bio-ease-out`; Escape o clic afuera lo cierra en 240 ms. Contiene `#profileInfo` (estadísticas, ver 4.21) y `.profile-actions` con `#leaderboardButton` (secundario) y `#resetProfileButton` (silencioso, texto coral suave en hover). `aria-expanded` y `aria-controls` en el chip.
 
 **Dock (`#dock` con `#onlinePlayersPanel`).**
 
@@ -1269,9 +1270,11 @@ Responsables: LAYOUT (textos estáticos del HTML), INTEGRADOR (textos generados)
 
 | Elemento | Texto |
 |---|---|
-| `<title>` | Snake Multiplayer |
+| `<title>` y `og:title` | Snake: come, apunta, dispara. |
+| `meta description` y `og:description` | Partidas de un minuto contra tus amigos o contra bots. Cada disparo te cuesta un pedazo: no falles. |
+| `og:image:alt` | Cuatro serpientes de luz en el espacio: una le dispara tres pulsos a otra. |
 | `.intro-title`, wordmarks | snake |
-| `.intro-tagline`, línea de login | Multijugador en tiempo real |
+| `.intro-tagline`, línea de login | come, apunta, dispara. |
 | `.intro-prompt` (teclado) | Pulsa cualquier tecla para entrar en órbita |
 | `.intro-prompt` (`pointer: coarse`) | Toca la pantalla para entrar en órbita |
 | `.intro-prompt` (sin destino aún) | Conectando… |
@@ -1281,6 +1284,10 @@ Responsables: LAYOUT (textos estáticos del HTML), INTEGRADOR (textos generados)
 | `.field-help` | Entre 2 y 20 caracteres. Con el mismo nombre recuperas tu perfil. |
 | `#joinButton` / cargando | Entrar / Entrando… |
 | `#loginLeaderboardButton` | Ver ranking global |
+
+La voz del juego es la de la frase: verbos, pocas palabras y un remate que pica sin pelear ("no falles"). La frase va en minúscula, como el wordmark, y es la única excepción a la mayúscula inicial; "dispara." va en `--bio-lime` (`<span class="tagline-shot">`).
+
+Vista previa del link (`og:*` y `twitter:card` en `index.html`): la imagen es `public/og-image.jpg`, de 1200 × 630 y menos de 300 KB, con el logo y la frase a la izquierda sobre la oscuridad y, a la derecha, una escena armada a mano (`tools/brand/scene.json`) dibujada con el renderer del juego: Tú le dispara un abanico a Mira, Sirio lleva la corona y Vega va por un planeta. La generan `npm run brand` (`tools/brand/build.js` con `og.html`, en Chromium sin interfaz y con red para Google Fonts), que también escribe los íconos PNG y actualiza la versión `?v=` de `og:image`: WhatsApp y LinkedIn guardan la imagen por URL. En esa imagen el nombre del que lleva la corona sube por encima de ella; en el juego no.
 
 ### 8.2 Perfil, lobby y dock
 
@@ -1377,7 +1384,7 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `gameStart`, `countdown`, `roundEnd`, `gameEnd` | Sin toast (overlays) | |
 | `spectatingStarted` | Mirando la sala {código} | info |
 | `spectatorJoined` | {nombre} está mirando la partida | info |
-| `consumableEvents` (soy yo) | Escudo activo: bloquea un disparo / Boca grande: comés desde más lejos / Abanico: tus próximos 3 disparos salen de a tres | success, 2500 ms |
+| `consumableEvents` (soy yo) | Escudo activo: bloquea un disparo / Boca grande: comes desde más lejos / Abanico: tus próximos 3 disparos salen de a tres | success, 2500 ms |
 | `gameState.frenzy` (empieza) | Frenesí: más comida hasta el final | info, 3000 ms |
 | `hitEvents` con `eliminated` (soy yo) | Quedaste fuera: sigues mirando hasta el final | info, 3500 ms |
 | `hitEvents` con `eliminated` (otra) | {atacante} dejó fuera a {víctima} / {víctima} quedó fuera (con su propio disparo) | info, 2500 ms |

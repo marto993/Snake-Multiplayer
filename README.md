@@ -38,7 +38,7 @@ El perfil guarda partidas jugadas, victorias, mejor puntaje y rachas, y hay un r
 
 ## Imagen y sonido
 
-El tema es el espacio: las serpientes son criaturas de gas, la comida son planetas y la paleta sale de la astronomía real. Todo se dibuja por código en un canvas; el juego no tiene imágenes.
+El tema es el espacio: las serpientes son criaturas de gas, la comida son planetas y la paleta sale de la astronomía real. Todo se dibuja por código en un canvas. Las únicas imágenes son el favicon y la que acompaña el link al compartirlo, y también salen del código: la criatura del logo la genera `tools/brand/logo.js` y la imagen del link se dibuja con el renderer del juego (`npm run brand`, con Chromium).
 
 El sonido también se sintetiza en el navegador, con Web Audio y sin archivos de audio. Hay ocho efectos y cada pantalla tiene su música con ritmo, más rápida durante la partida.
 
@@ -67,6 +67,7 @@ npm install
 npm run dev    # desarrollo, con recarga, en http://localhost:3000
 npm start      # producción
 npm test       # pruebas unitarias
+npm run brand  # regenera la imagen del link y los íconos PNG (Chromium; CHROMIUM=/ruta si no está en el PATH)
 ```
 
 La base de datos SQLite se crea sola. Para probar el multijugador en una sola máquina alcanza con dos ventanas, una de ellas en incógnito. `ROUND_TIME=10 npm run dev` acorta la partida a 10 segundos.
@@ -90,7 +91,9 @@ Snake-Multiplayer/
 │   ├── snakeClass.js   # la serpiente (corre en el servidor y en el cliente)
 │   ├── css/            # tema visual
 │   └── js/             # interpolación, render, interfaz, mando y sonido
-├── tools/bot-duel.js   # partidas de bots sin red, para comparar niveles
+├── tools/
+│   ├── bot-duel.js     # partidas de bots sin red, para comparar niveles
+│   └── brand/          # logo, favicon e imagen para compartir el link
 ├── test/               # pruebas unitarias (node --test, sin dependencias)
 ├── docs/               # especificaciones
 ├── Dockerfile

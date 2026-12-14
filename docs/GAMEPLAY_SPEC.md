@@ -39,7 +39,7 @@ Los dos consumibles nuevos usan el sistema de temporizadores que ya existe. `ini
 
 En el mapa, cada consumible tiene silueta y color propios. Los tres comparten un pulso de baliza, cada uno en su color: es la seña de que algo se puede tomar. La boca grande es un agujero negro rosa (`#F29BC9`) visto de frente, con un disco de acreción en espiral. El abanico es una estrella triple coral (`#F0875F`). La comida son planetas que van de verde a ámbar, y el escudo es una aurora violeta, así que ninguno se confunde por forma. Las medidas exactas se agregan a `docs/VISUAL_SPEC.md`, en la sección de consumibles.
 
-Al tomar uno, el jugador recibe un aviso como el del escudo: "Boca grande: comés desde más lejos" o "Abanico: disparás de a tres" (desde la etapa 5, "Abanico: tus próximos 3 disparos salen de a tres").
+Al tomar uno, el jugador recibe un aviso como el del escudo: "Boca grande: comes desde más lejos" o "Abanico: disparás de a tres" (desde la etapa 5, "Abanico: tus próximos 3 disparos salen de a tres").
 
 ### Boca grande
 
