@@ -51,3 +51,56 @@ test('los tres wordmarks llevan el símbolo oculto para el lector y el texto sna
   assert.ok(html.includes(`<span class="login-wordmark" data-wordmark-target>${mark}</span>`));
   assert.ok(html.includes(`<span class="wordmark" data-wordmark-target>${mark}</span>`));
 });
+
+const { jpegSize, pngSize, assetVersion } = require('../tools/brand/build');
+
+test('la imagen del link mide 1200 × 630 y pesa menos de 300 KB', () => {
+  const buf = fs.readFileSync(path.join(__dirname, '../public/og-image.jpg'));
+  assert.deepEqual(jpegSize(buf), { width: 1200, height: 630 });
+  assert.ok(buf.length < 300 * 1024, `${buf.length} bytes`);
+});
+
+test('og:image apunta a producción con la versión del archivo', () => {
+  const buf = fs.readFileSync(path.join(__dirname, '../public/og-image.jpg'));
+  assert.ok(readIndex().includes(`<meta property="og:image" content="https://snake-multiplayer.fly.dev/og-image.jpg?v=${assetVersion(buf)}">`));
+});
+
+test('etiquetas de la vista previa', () => {
+  const html = readIndex();
+  for (const tag of [
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="Snake">',
+    '<meta property="og:locale" content="es_LA">',
+    '<meta property="og:url" content="https://snake-multiplayer.fly.dev/">',
+    '<meta property="og:title" content="Snake: come, apunta, dispara.">',
+    '<meta property="og:description" content="Partidas de un minuto contra tus amigos o contra bots. Cada disparo te cuesta un pedazo: no falles.">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta property="og:image:alt" content="Cuatro serpientes de luz en el espacio: una le dispara tres pulsos a otra.">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+  ]) assert.ok(html.includes(tag), tag);
+});
+
+test('los íconos PNG tienen su tamaño', () => {
+  assert.deepEqual(pngSize(fs.readFileSync(path.join(__dirname, '../public/favicon-32.png'))), { width: 32, height: 32 });
+  assert.deepEqual(pngSize(fs.readFileSync(path.join(__dirname, '../public/apple-touch-icon.png'))), { width: 180, height: 180 });
+});
+
+test('jpegSize y pngSize leen cabeceras armadas a mano', () => {
+  const jpg = Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x02, 0x76, 0x04, 0xB0, 0x03]);
+  assert.deepEqual(jpegSize(jpg), { width: 1200, height: 630 });
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.from([0, 0, 0, 32, 0, 0, 0, 32])]);
+  assert.deepEqual(pngSize(png), { width: 32, height: 32 });
+});
+
+test('jpegSize salta los segmentos que vienen antes del SOF', () => {
+  const app0 = [0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00];
+  const jpg = Buffer.from([0xFF, 0xD8, ...app0, 0xFF, 0xC2, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x20, 0x03]);
+  assert.deepEqual(jpegSize(jpg), { width: 32, height: 16 });
+});
+
+test('assetVersion son los primeros 8 hex del SHA-256', () => {
+  assert.equal(assetVersion(Buffer.from('snake')), require('crypto').createHash('sha256').update('snake').digest('hex').slice(0, 8));
+});

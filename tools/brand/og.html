@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<!--
+  Imagen para compartir el link (public/og-image.jpg) e íconos PNG del favicon.
+  La abre tools/brand/build.js en Chromium sin interfaz: dibuja la escena de scene.json con el
+  renderer del juego (particles.js y arena.js), compone el logo y la frase, y le manda el resultado
+  al servidor local de build.js con un POST a /result. Si algo falla, manda { error }.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Imagen para compartir el link</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@1,144,200..600,100,1&family=Recursive:wght,MONO@300..800,0..1&display=swap">
+<style>
+  html, body { margin: 0; background: #07070D; color: #F6F3EE; }
+  #game { display: block; width: 1100px; height: 619px; }
+  /* la composición se arma en el DOM solo para medirla; se dibuja en canvas */
+  #layout { position: absolute; left: 0; top: 0; width: 1200px; height: 630px; visibility: hidden; }
+  #lockup { position: absolute; left: 72px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 30px; }
+  #lockup .row { display: flex; align-items: center; gap: 22px; }
+  #lockup .icon { width: 128px; height: calc(128px * 96 / 104); }
+  #lockup .wm { font: italic 600 122px Fraunces; line-height: 1; margin-top: -6px; }
+  #lockup .tag { font: 600 42px Recursive; }
+  #lockup .tag b { font-weight: 700; }
+  /* marca de línea de base: un inline-block vacío apoya su borde inferior en la base */
+  .bl { display: inline-block; width: 0; height: 0; }
+</style>
+<script>
+  // Azar con semilla: las estrellas del fondo salen siempre en el mismo lugar
+  Math.random = (function (a) {
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  })(20261213);
+</script>
+<script src="/public/js/fx/particles.js"></script>
+</head>
+<body>
+<canvas id="game" width="768" height="432"></canvas>
+<div id="layout" aria-hidden="true">
+  <div id="lockup">
+    <div class="row"><span class="icon" id="iconBox"></span><span class="wm" id="wm"><i class="bl"></i>snake</span></div>
+    <div class="tag" id="tag"><i class="bl"></i>come, apunta, <b><i class="bl"></i>dispara.</b></div>
+  </div>
+</div>
+<script>
+(async function () {
+  'use strict';
+  const CELL = 12;
+  const OUT_W = 1200;
+  const OUT_H = 630;
+  const MAX_BYTES = 300 * 1024;
+  const BG = '#07070D';
+  const PEARL = '#F6F3EE';
+  const INK = '#ADAABB';
+  const GOLD = '#EAC255';
+  // Escena: se dibuja a 1100 × 619 px CSS y entra a la imagen escalada, corrida para que el borde
+  // de la arena quede afuera (x de la arena 360 cae en 520 px, y 20 en 0)
+  const SCENE_BOX = { x: -90.6, y: -51, w: 1305.6, h: 734.4 };
+  const SHOT_FRAME = 150;
+  // El nombre del que lleva la corona sube por encima de ella. Solo en esta imagen: el juego no cambia.
+  const LABEL_LINE = 'const above = hy - (0.9 * ss + 8);';
+  const LABEL_PATCH = 'const crownLift = (lastState && lastState.leaderId != null && rec === snakeRecs.get(lastState.leaderId)) ? 0.85 * ss : 0; const above = hy - (0.9 * ss + 8) - crownLift;';
+  const FONTS = [
+    ['italic 600 122px Fraunces', 'snake'],
+    ['600 42px Recursive', 'come, apunta,'],
+    ['700 42px Recursive', 'dispara.']
+  ];
+
+  function send(result) {
+    return fetch('/result', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) });
+  }
+  const frame = () => new Promise(r => requestAnimationFrame(r));
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('No se pudo cargar ' + src));
+      img.src = src;
+    });
+  }
+  function loadScript(text) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('arena.js no cargó'));
+      document.head.appendChild(s);
+    });
+  }
+
+  // Serpiente desde la cola: moves = [[rumbo, celdas], ...]; segmentos cabeza primero, por esquina
+  const D = Math.SQRT1_2;
+  const HEADINGS = { E: [1, 0], SE: [D, D], S: [0, 1], SO: [-D, D], O: [-1, 0], NO: [-D, -D], N: [0, -1], NE: [D, -D] };
+  function snake(id, name, color, tail, moves) {
+    let x = tail[0];
+    let y = tail[1];
+    let last = HEADINGS.E;
+    const pts = [[x, y]];
+    for (const [dir, n] of moves) {
+      const v = HEADINGS[dir];
+      for (let i = 0; i < n; i++) { x += v[0] * CELL; y += v[1] * CELL; pts.push([x, y]); }
+      last = v;
+    }
+    pts.reverse();
+    return { id, name, color, segments: pts.map(([px, py]) => ({ x: px - CELL / 2, y: py - CELL / 2 })), direction: { x: last[0], y: last[1] }, effects: {} };
+  }
+
+  async function renderScene(scene) {
+    const src = await (await fetch('/public/js/render/arena.js')).text();
+    if (!src.includes(LABEL_LINE)) throw new Error('arena.js cambió: no encontré la línea del nombre (' + LABEL_LINE + ')');
+    await loadScript(src.replace(LABEL_LINE, LABEL_PATCH));
+
+    const projectiles = [];
+    const state = {
+      snakes: scene.snakes.map(s => snake(...s)),
+      foods: scene.foods.map(([x, y, score]) => ({ x: x - CELL / 2, y: y - CELL / 2, score })),
+      consumables: (scene.consumables || []).map(([type, x, y], i) => ({ id: 'c' + i, type, x: x - CELL / 2, y: y - CELL / 2 })),
+      projectiles,
+      myId: scene.myId || null,
+      roundTimeLeft: 40,
+      playing: true,
+      spectating: !scene.myId,
+      leaderId: scene.leaderId || null
+    };
+    const canvas = document.getElementById('game');
+    Arena.init(canvas);
+    Arena.setConfig({ segmentSize: CELL, width: 768, height: 432 });
+    Arena.resize();
+    Arena.setQuality(2, true); // sin bajar de calidad aunque Chromium sin interfaz vaya lento
+
+    // los disparos salen en el frame 150 y avanzan 7 px por frame hasta la captura
+    const last = SHOT_FRAME + (scene.shotFrames || 14);
+    for (let n = 1; n <= last; n++) {
+      if (n === SHOT_FRAME) {
+        (scene.shots || []).forEach((s, i) => projectiles.push({ id: 'p' + i, x: s[0] - CELL / 2, y: s[1] - CELL / 2, dx: s[2], dy: s[3], color: s[4] }));
+      }
+      for (const p of projectiles) { p.x += p.dx * 7; p.y += p.dy * 7; }
+      Arena.render(state, await frame());
+    }
+    return canvas;
+  }
+
+  // Exige las tres variantes de letra: sin red, Google Fonts no llega y saldría una serif de respaldo
+  async function requireFonts() {
+    for (const [font, text] of FONTS) {
+      const faces = await document.fonts.load(font, text);
+      if (!faces.length || !document.fonts.check(font, text)) {
+        throw new Error('No cargó la fuente "' + font + '" (hace falta red para Google Fonts)');
+      }
+    }
+  }
+
+  // Sombra sola, sin el texto: se dibuja lejos y el desplazamiento de la sombra la trae de vuelta
+  function textGlow(g, text, x, y, color, blur) {
+    g.save();
+    g.shadowColor = color;
+    g.shadowBlur = blur;
+    g.shadowOffsetX = 10000;
+    g.fillText(text, x - 10000, y);
+    g.restore();
+  }
+
+  // box-shadow: inset 0 0 120px 30px BG sobre toda la imagen
+  function vignette(g) {
+    const spread = 30;
+    g.save();
+    g.shadowColor = BG;
+    g.shadowBlur = 120;
+    g.shadowOffsetX = 10000;
+    g.beginPath();
+    g.rect(-10000 - 400, -400, OUT_W + 800, OUT_H + 800);
+    g.rect(-10000 + spread, spread, OUT_W - 2 * spread, OUT_H - 2 * spread);
+    g.fillStyle = BG;
+    g.fill('evenodd');
+    g.restore();
+  }
+
+  const dataBytes = url => Math.floor((url.length - url.indexOf(',') - 1) * 3 / 4);
+
+  try {
+    const scene = await (await fetch('scene.json')).json();
+    await requireFonts();
+    const [mark, favicon] = await Promise.all([loadImage('mark.svg'), loadImage('/public/favicon.svg')]);
+    const sceneCanvas = await renderScene(scene);
+
+    const out = document.createElement('canvas');
+    out.width = OUT_W;
+    out.height = OUT_H;
+    const g = out.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.fillStyle = BG;
+    g.fillRect(0, 0, OUT_W, OUT_H);
+    g.drawImage(sceneCanvas, SCENE_BOX.x, SCENE_BOX.y, SCENE_BOX.w, SCENE_BOX.h);
+
+    // oscuridad a la izquierda para el texto: opaca hasta el 36 %, transparente desde el 62 %
+    const grad = g.createLinearGradient(0, 0, OUT_W, 0);
+    grad.addColorStop(0, BG);
+    grad.addColorStop(0.36, BG);
+    grad.addColorStop(0.46, 'rgba(7, 7, 13, 0.85)');
+    grad.addColorStop(0.62, 'rgba(7, 7, 13, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, OUT_W, OUT_H);
+    vignette(g);
+
+    // el logo: la criatura con un resplandor de sí misma (desenfoque de 5 unidades del símbolo)
+    const icon = document.getElementById('iconBox').getBoundingClientRect();
+    g.filter = 'blur(' + (5 * icon.width / 104) + 'px)';
+    g.drawImage(mark, icon.left, icon.top, icon.width, icon.height);
+    g.filter = 'none';
+    g.drawImage(mark, icon.left, icon.top, icon.width, icon.height);
+
+    // "snake" con la luz estelar de la intro
+    const [wmBase, tagBase, shotBase] = [...document.querySelectorAll('#lockup .bl')].map(b => b.getBoundingClientRect());
+    g.textBaseline = 'alphabetic';
+    g.font = FONTS[0][0];
+    textGlow(g, 'snake', wmBase.left, wmBase.bottom, 'rgba(246, 243, 238, 0.16)', 28);
+    textGlow(g, 'snake', wmBase.left, wmBase.bottom, 'rgba(94, 216, 196, 0.10)', 90);
+    g.fillStyle = PEARL;
+    g.fillText('snake', wmBase.left, wmBase.bottom);
+
+    // la frase, con el remate en dorado
+    g.font = FONTS[1][0];
+    g.fillStyle = INK;
+    g.fillText('come, apunta, ', tagBase.left, tagBase.bottom);
+    g.font = FONTS[2][0];
+    g.fillStyle = GOLD;
+    g.fillText('dispara.', shotBase.left, shotBase.bottom);
+
+    // la calidad más alta que entre en 300 KB
+    let og = null;
+    for (let q = 0.92; q >= 0.695; q -= 0.02) {
+      og = out.toDataURL('image/jpeg', q);
+      if (dataBytes(og) < MAX_BYTES) break;
+    }
+    if (dataBytes(og) >= MAX_BYTES) throw new Error('La imagen no entra en 300 KB ni con calidad 0,70');
+
+    const icons = {};
+    for (const size of [32, 180]) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ig = c.getContext('2d');
+      // el de iOS va opaco (iOS redondea las esquinas y pinta de negro lo transparente)
+      if (size === 180) { ig.fillStyle = BG; ig.fillRect(0, 0, size, size); }
+      ig.drawImage(favicon, 0, 0, size, size);
+      icons[size] = c.toDataURL('image/png');
+    }
+    await send({ og, fav32: icons[32], touch180: icons[180] });
+  } catch (e) {
+    await send({ error: String((e && e.stack) || e) });
+  }
+})();
+</script>
+</body>
+</html>
