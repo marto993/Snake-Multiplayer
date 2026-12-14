@@ -43,3 +43,11 @@ test('public/favicon.svg es el generado, y la medusa vieja ya no está', () => {
   assert.ok(!html.includes('1FF2D2') && !html.includes('C8FF3C'));
   assert.match(html, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/);
 });
+
+test('los tres wordmarks llevan el símbolo oculto para el lector y el texto snake', () => {
+  const html = readIndex();
+  const mark = '<svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#logo-snake"/></svg>snake';
+  assert.ok(html.includes(`<h1 class="intro-title" tabindex="-1">${mark}</h1>`));
+  assert.ok(html.includes(`<span class="login-wordmark" data-wordmark-target>${mark}</span>`));
+  assert.ok(html.includes(`<span class="wordmark" data-wordmark-target>${mark}</span>`));
+});

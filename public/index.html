@@ -73,7 +73,7 @@
 
     <!-- Chrome persistente: wordmark y chip de perfil (visible en lobby y sala) y botón de sonido (también en el login) -->
     <header id="topbar">
-        <span class="wordmark" data-wordmark-target>snake</span>
+        <span class="wordmark" data-wordmark-target><svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#logo-snake"/></svg>snake</span>
         <div id="profileView" class="profile-view">
             <button type="button" class="profile-chip" popovertarget="profilePopover" aria-controls="profilePopover" aria-expanded="false" aria-haspopup="true">
                 <i class="profile-orb" aria-hidden="true"></i>
@@ -110,7 +110,7 @@
     <main id="scenes">
         <!-- Intro: visible desde el primer frame, hasta que scenes.js tome control -->
         <section id="scene-intro" class="scene" data-state="active" aria-label="Inicio">
-            <h1 class="intro-title" tabindex="-1">snake</h1>
+            <h1 class="intro-title" tabindex="-1"><svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#logo-snake"/></svg>snake</h1>
             <p class="intro-tagline">come, apunta, <span class="tagline-shot">dispara.</span></p>
             <p class="intro-prompt">
                 <span class="prompt-fine">Pulsa cualquier tecla para entrar en órbita</span>
@@ -122,7 +122,7 @@
         <section id="scene-login" class="scene" data-state="hidden" inert aria-hidden="true" aria-label="Entrar">
             <div class="login-wrap">
                 <header class="login-head" data-stagger>
-                    <span class="login-wordmark" data-wordmark-target>snake</span>
+                    <span class="login-wordmark" data-wordmark-target><svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#logo-snake"/></svg>snake</span>
                     <p class="login-tagline">come, apunta, <span class="tagline-shot">dispara.</span></p>
                 </header>
                 <div id="loginView" class="login-view">

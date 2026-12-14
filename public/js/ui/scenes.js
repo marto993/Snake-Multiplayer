@@ -2008,7 +2008,7 @@
       if (T) { setMask(T, -40); T.style.removeProperty('opacity'); }
       introTimer(1100, function () {
         if (!T) return;
-        introAnim(T, [{ fontWeight: 200, letterSpacing: '0.08em', textShadow: '0 0 0 rgba(94,216,196,0), 0 0 0 rgba(94,216,196,0)' }, {}],
+        introAnim(T, [{ fontWeight: 400, letterSpacing: '0.08em', textShadow: '0 0 0 rgba(94,216,196,0), 0 0 0 rgba(94,216,196,0)' }, {}],
           { duration: 1100, easing: M.out, fill: 'backwards' });
         startMaskLoop(T);
       });
