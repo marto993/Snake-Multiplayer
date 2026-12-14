@@ -104,3 +104,13 @@ test('jpegSize salta los segmentos que vienen antes del SOF', () => {
 test('assetVersion son los primeros 8 hex del SHA-256', () => {
   assert.equal(assetVersion(Buffer.from('snake')), require('crypto').createHash('sha256').update('snake').digest('hex').slice(0, 8));
 });
+
+test('build.js se entera de que Chromium murió por una señal, aunque haya muerto antes de esperarlo', async () => {
+  const { childExit } = require('../tools/brand/build');
+  const { spawn } = require('child_process');
+  const child = spawn(process.execPath, ['-e', "process.kill(process.pid, 'SIGKILL')"], { stdio: 'ignore' });
+  const exited = childExit(child);
+  await new Promise(r => child.once('exit', r));
+  const hung = new Promise(r => setTimeout(() => r('colgado'), 2000).unref());
+  assert.deepEqual(await Promise.race([exited, hung]), { code: null, signal: 'SIGKILL' });
+});

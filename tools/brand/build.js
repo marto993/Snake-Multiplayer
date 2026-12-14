@@ -84,6 +84,12 @@ function startServer(onResult) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+// Promesa de la salida de un proceso, creada apenas se lanza: si muere por una señal, exitCode
+// queda en null y el evento 'exit' ya pasó, así que esperarlo después colgaba el script
+function childExit(child) {
+  return new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
+}
+
 function dataUrlBytes(url, type) {
   const prefix = `data:${type};base64,`;
   if (typeof url !== 'string' || !url.startsWith(prefix)) throw new Error(`Se esperaba un ${type}`);
@@ -102,16 +108,17 @@ async function main() {
     '--force-device-scale-factor=2', '--window-size=1280,900',
     `http://127.0.0.1:${server.address().port}/tools/brand/og.html`
   ], { stdio: 'ignore' });
+  const exited = childExit(child);
   child.on('error', e => finish({ error: `No se pudo abrir Chromium (${chromium}): ${e.message}` }));
-  child.on('exit', code => finish({ error: `Chromium terminó (código ${code}) sin entregar la imagen` }));
+  exited.then(({ code, signal }) => finish({ error: `Chromium terminó (${signal ? 'señal ' + signal : 'código ' + code}) sin entregar la imagen` }));
   const timer = setTimeout(() => finish({ error: `Sin resultado en ${TIMEOUT_MS / 1000} s` }), TIMEOUT_MS);
 
   const result = await done;
   clearTimeout(timer);
-  child.removeAllListeners('exit');
   child.kill();
   server.close();
-  await new Promise(r => child.exitCode !== null ? r() : child.once('exit', r));
+  // si Chromium no llegó a arrancar ('error' sin proceso), no hay salida que esperar
+  if (child.pid !== undefined) await exited;
   if (result.error) throw new Error(result.error);
 
   const og = dataUrlBytes(result.og, 'image/jpeg');
@@ -137,7 +144,7 @@ async function main() {
   console.log(`og:image: ?v=${v}`);
 }
 
-module.exports = { jpegSize, pngSize, assetVersion };
+module.exports = { jpegSize, pngSize, assetVersion, childExit };
 
 if (require.main === module) {
   main().catch(e => { console.error(e.message); process.exit(1); });
