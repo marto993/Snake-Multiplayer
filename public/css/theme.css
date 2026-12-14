@@ -1150,6 +1150,8 @@ kbd {
   text-shadow: 0 0 22px rgba(246, 243, 238, 0.14), 0 0 64px rgba(94, 216, 196, 0.08);
 }
 .login-tagline { margin-top: 4px; color: var(--bio-ink-2); }
+/* remate de la bajada ("come, apunta, dispara."): el dorado de acción */
+.tagline-shot { color: var(--bio-lime); }
 .login-view { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
 .login-card {
   display: flex;

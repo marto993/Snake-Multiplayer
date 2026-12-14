@@ -1992,7 +1992,7 @@
       intro.promptKey = '\u0000default';
       if (!intro.promptNodes.length) setPrompt(null);
     }
-    if (intro.tag && !intro.tag.textContent.trim()) intro.tag.textContent = 'Multijugador en tiempo real';
+    if (intro.tag && !intro.tag.textContent.trim()) intro.tag.textContent = 'come, apunta, dispara.';
     const T = intro.title, G = intro.tag, P = intro.prompt;
     if (T) T.style.opacity = '0';
     if (G) G.style.opacity = '0';

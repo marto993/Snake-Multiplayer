@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Snake Multiplayer</title>
-    <meta name="description" content="Snake multijugador en tiempo real: criaturas de luz en el vacío.">
+    <title>Snake: come, apunta, dispara.</title>
+    <meta name="description" content="Partidas de un minuto contra tus amigos o contra bots. Cada disparo te cuesta un pedazo: no falles.">
     <meta name="theme-color" content="#07070D">
     <meta name="color-scheme" content="dark">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23020A12'/%3E%3Cpath d='M7 17a9 9 0 0 1 18 0z' fill='%231FF2D2'/%3E%3Cpath d='M11 19.5c-1 2.5 1 4 0 6.5M16 19.5v7M21 19.5c1 2.5-1 4 0 6.5' fill='none' stroke='%23C8FF3C' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -109,7 +109,7 @@
         <!-- Intro: visible desde el primer frame, hasta que scenes.js tome control -->
         <section id="scene-intro" class="scene" data-state="active" aria-label="Inicio">
             <h1 class="intro-title" tabindex="-1">snake</h1>
-            <p class="intro-tagline">Multijugador en tiempo real</p>
+            <p class="intro-tagline">come, apunta, <span class="tagline-shot">dispara.</span></p>
             <p class="intro-prompt">
                 <span class="prompt-fine">Pulsa cualquier tecla para entrar en órbita</span>
                 <span class="prompt-coarse">Toca la pantalla para entrar en órbita</span>
@@ -121,7 +121,7 @@
             <div class="login-wrap">
                 <header class="login-head" data-stagger>
                     <span class="login-wordmark" data-wordmark-target>snake</span>
-                    <p class="login-tagline">Multijugador en tiempo real</p>
+                    <p class="login-tagline">come, apunta, <span class="tagline-shot">dispara.</span></p>
                 </header>
                 <div id="loginView" class="login-view">
                     <div class="login-card membrane" data-stagger>
