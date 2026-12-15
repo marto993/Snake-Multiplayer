@@ -1374,7 +1374,7 @@ El orden del ranking descripto en la nota es el que aplica hoy `SnakeGame.js:174
 
 ### 8.5 Toasts
 
-Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el cambio ya lo comunica la escena o un overlay.
+Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el cambio ya lo comunica la escena, un overlay, la arena o el HUD. Durante la partida la arena no lleva avisos (4.19): solo salen los urgentes (conexión, errores) y los que causa el propio jugador (quedar fuera, mando, sonido).
 
 | Disparador | Texto | Tipo |
 |---|---|---|
@@ -1388,11 +1388,11 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `configUpdated` | Configuración actualizada | success |
 | `gameStart`, `countdown`, `roundEnd`, `gameEnd` | Sin toast (overlays) | |
 | `spectatingStarted` | Mirando la sala {código} | info |
-| `spectatorJoined` | {nombre} está mirando la partida | info |
+| `spectatorJoined` | Durante la partida, sin toast; al aparecer la pantalla final: {nombre} miró la partida (uno por nombre). Se descarta si la partida se corta o salgo de la sala | info |
 | `consumableEvents` (soy yo) | Sin toast (anillo, sonido `poder` y chip del HUD; qué hace cada poder lo explica `.powers-legend` en la sala) | |
 | `gameState.frenzy` (empieza) | Sin toast (chip "Frenesí" del HUD, sección 6) | |
 | `hitEvents` con `eliminated` (soy yo) | Quedaste fuera: sigues mirando hasta el final | info, 3500 ms |
-| `hitEvents` con `eliminated` (otra) | {atacante} dejó fuera a {víctima} / {víctima} quedó fuera (con su propio disparo) | info, 2500 ms |
+| `hitEvents` con `eliminated` (otra) | Sin toast (explosión en la arena y fila apagada del marcador) | |
 | Eliminación que termina la partida | Sin toast (lo cuenta el final) | |
 | `gamepadconnected` | Mando conectado: stick o cruceta para moverte, A o gatillo derecho para disparar | info, 3500 ms |
 | `gamepaddisconnected` | Mando desconectado | info, 2500 ms |

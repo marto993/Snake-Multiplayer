@@ -166,6 +166,7 @@ document.addEventListener('DOMContentLoaded', function () {
   let finalTimer = 0;           // espera entre gameEnd y la pantalla final
   let tensionOn = false;        // últimos 10 segundos
   let frenzyOn = false;         // ya se avisó el frenesí de esta partida
+  const pendingWatchers = new Set();   // quienes empezaron a mirar durante la partida: se cuentan al final
   let lastPulseSecond = -1;
   let keyboardSeen = false;
   let previewList = [];         // criaturas de la sala para Arena.renderIdle
@@ -565,34 +566,20 @@ document.addEventListener('DOMContentLoaded', function () {
     if (timeline) timeline.clear();
   }
 
-  function snakeName(id) {
-    for (let i = 0; i < snakes.length; i++) if (snakes[i].id === id) return snakes[i].name;
-    return '';
-  }
-
-  // Aviso de una eliminación: a la víctima, que sigue mirando; al resto, quién dejó fuera a quién
-  function eliminationToast(event) {
-    if (event.targetId === socket.id && !isSpectating) {
-      toast('Quedaste fuera: sigues mirando hasta el final', 'info', 3500);
-      return;
-    }
-    const victim = snakeName(event.targetId);
-    const attacker = event.attackerId === event.targetId ? '' : snakeName(event.attackerId);
-    if (!victim) return;
-    toast(attacker ? attacker + ' dejó fuera a ' + victim : victim + ' quedó fuera', 'info', 2500);
-  }
-
   function dispatchTimelineFrame(frame) {
     const data = frame.payload;
     dispatchFrameEvents(data);
     // Los sonidos del frame salen con sus efectos: como mucho uno por tipo (js/audio/mix.js)
     if (SoundMix) ui(function () { SoundMix.frame(data, isSpectating ? null : socket.id, arenaW()).forEach(Sound.cue); });
-    // Si esta eliminación termina la partida, lo cuenta la pantalla final (la regla es matchOver, game/match.js)
+    // Solo se avisa la eliminación propia: las de otras las cuentan la arena y el marcador, sin tapar la
+    // arena. Si termina la partida, lo cuenta la pantalla final (la regla es matchOver, game/match.js)
     const alive = (data.players || []).filter(function (p) { return !p.gameover; });
     const ends = alive.length <= 1 || !alive.some(function (p) { return !p.bot; });
     callEach(data.hitEvents, function (event) {
       if (event.targetId === socket.id && !isSpectating) rumble(!!event.headshot || !!event.eliminated);
-      if (event.eliminated && !ends) eliminationToast(event);
+      if (event.eliminated && !ends && event.targetId === socket.id && !isSpectating) {
+        toast('Quedaste fuera: sigues mirando hasta el final', 'info', 3500);
+      }
     });
   }
 
@@ -1362,6 +1349,7 @@ document.addEventListener('DOMContentLoaded', function () {
     roundLive = false;
     freezeUntil = 0;
     countdownActive = false;
+    pendingWatchers.clear();   // sin pantalla final no hay a quién contarle quién miró
     gameState = Object.assign({}, gameState, { playing: false });
     resetTimeline();
     resetTension();
@@ -1634,10 +1622,17 @@ document.addEventListener('DOMContentLoaded', function () {
     toast('Mirando la sala ' + data.roomId, 'info');
   });
 
+  // Quien empieza a mirar durante la partida se cuenta al final, no sobre la arena
   socket.on('spectatorJoined', function (data) {
     if (isSpectating) return; // no mostrar a otros espectadores
-    toast((data && data.spectatorName ? data.spectatorName : 'Alguien') + ' está mirando la partida', 'info');
+    const name = data && data.spectatorName ? data.spectatorName : 'Alguien';
+    if (roundLive || countdownActive) { pendingWatchers.add(name); return; }
+    toast(name + ' está mirando la partida', 'info');
   });
+  function flushWatchers() {
+    pendingWatchers.forEach(function (name) { toast(name + ' miró la partida', 'info'); });
+    pendingWatchers.clear();
+  }
 
   socket.on('spectatorLeft', function () {
     // Sin cambios visibles por ahora
@@ -1716,6 +1711,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!matchFinished) return; // ya arrancó otra partida
       ui(function () { Overlays.final(data, { isMe: function (id) { return !isSpectating && id === socket.id; } }); });
       syncFinalControls();
+      flushWatchers();
     }, FINAL_DELAY_MS);
 
     if (currentPlayerId) {
@@ -1844,6 +1840,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // Estado local al salir de una sala (vuelta al lobby, cierre de sesión o reconexión)
   function leaveRoomLocally() {
     clearTimeout(finalTimer); finalTimer = 0;
+    pendingWatchers.clear();
     currentRoomId = null;
     isHost = false;
     isSpectating = false;
