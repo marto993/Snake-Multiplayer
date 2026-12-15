@@ -1865,11 +1865,17 @@ kbd {
 }
 /* Con dos o más efectos a la vez, cada indicador queda en icono y tiempo, así entran los tres en
    la columna del estado; la etiqueta sigue para el lector de pantalla */
-.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield { gap: 6px; padding: 0 10px 0 8px; }
-.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-bar { display: none; }
-.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-label {
+/* El chip del frenesí ocupa lo mismo que un efecto: con él, un solo efecto ya se compacta, y con él y
+   dos efectos o más, el frenesí queda en su icono (en 1024 px los chips pisaban el reloj) */
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield,
+.hud-status:has(.hud-frenzy:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield { gap: 6px; padding: 0 10px 0 8px; }
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-bar,
+.hud-status:has(.hud-frenzy:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-bar { display: none; }
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) :is(.hud-shield-label, .hud-frenzy-label),
+.hud-status:has(.hud-frenzy:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-label {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-frenzy { padding: 0 8px; }
 .hud-spectator {
   display: inline-flex;
   align-items: center;
