@@ -223,7 +223,7 @@
   // =========================================================================================
   // Iconos (SVG en línea, retícula de 20 px, trazo 1,75, extremos redondeados, currentColor)
   // =========================================================================================
-  const SPRITE_ID = { jelly: 'i-medusa', eye: 'i-eye', anemone: 'i-anemona', star: 'i-estrella' };
+  const SPRITE_ID = { jelly: 'i-medusa', eye: 'i-eye', anemone: 'i-anemona', star: 'i-estrella', plankton: 'i-plankton' };
   function icon(kind, cls, size) {
     const sid = SPRITE_ID[kind];
     if (sid && doc.getElementById(sid)) {
@@ -595,9 +595,9 @@
     let built = false, shown = false, want = false;
     let root, bar, side, board, caption;
     let timerWrap, ringProg, ringCilia, timerVal, statusWrap,
-        specEl, selfEl, selfDot, selfScore;
+        specEl, selfEl, selfDot, selfScore, frenzyEl;
     let hideTimer = 0;
-    const L = { time: -1, rt: -1, phase: '', playing: null, spec: null, self: '', selfC: '', final3: false };
+    const L = { time: -1, rt: -1, phase: '', playing: null, spec: null, self: '', selfC: '', final3: false, frenzy: false };
     // Efectos propios: un indicador por tipo, en orden fijo, cada uno con su tiempo restante. El
     // abanico no vence (count): muestra las ráfagas que le quedan (docs/GAMEPLAY_SPEC.md, etapa 5)
     const EFFECT_CHIPS = [
@@ -664,6 +664,12 @@
       timerWrap.appendChild(ring); timerWrap.appendChild(timerVal);
       // Estado
       statusWrap = mk('div', 'hud-status');
+      // Frenesí: mientras dura, en lugar de un aviso sobre la arena (docs/VISUAL_SPEC.md, 4.19)
+      frenzyEl = mk('span', 'hud-frenzy hidden');
+      frenzyEl.setAttribute('data-reveal', '');
+      frenzyEl.appendChild(icon('plankton', 'hud-frenzy-icon', 18));
+      frenzyEl.appendChild(mk('span', 'hud-frenzy-label', 'Frenesí'));
+      statusWrap.appendChild(frenzyEl);
       EFFECT_CHIPS.forEach(function (def) {
         const el = mk('span', 'hud-shield hidden');
         el.setAttribute('data-effect', def.type);
@@ -734,6 +740,8 @@
         if (ar) ar.setAttribute('data-phase', phase);
         L.phase = phase;
       }
+      const frenzy = playing && !!d.frenzy;
+      if (frenzy !== L.frenzy) { frenzyEl.classList.toggle('hidden', !frenzy); L.frenzy = frenzy; }
       const fin3 = playing && t <= 3;
       if (fin3 !== L.final3) {
         timerWrap.classList.toggle('is-final', fin3);
@@ -1024,6 +1032,7 @@
       if (gapLi && gapLi.parentNode) gapLi.parentNode.removeChild(gapLi);
       L.time = -1; L.phase = ''; L.playing = null;
       chips.forEach(function (ch) { if (ch.active) setChip(ch, false, 0); });
+      if (L.frenzy) { frenzyEl.classList.add('hidden'); L.frenzy = false; }
     }
 
     return {

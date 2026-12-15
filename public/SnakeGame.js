@@ -1271,6 +1271,7 @@ document.addEventListener('DOMContentLoaded', function () {
         roundTime: roundTime(),
         players: hudPlayers(),
         playing: roundLive,
+        frenzy: !!(roundLive && gameState && gameState.frenzy),   // chip del HUD mientras dura
         spectating: isSpectating,
         serverNow: renderServerT
       });
@@ -1298,11 +1299,11 @@ document.addEventListener('DOMContentLoaded', function () {
     frenzyOn = false;
   }
 
-  // Frenesí (últimos 20 s): un aviso y un pulso lima del fondo cuando empieza
+  // Frenesí (últimos 15 s): un pulso dorado del fondo y más ritmo cuando empieza. Lo dice el chip del
+  // HUD (updateHUD), no un aviso: la arena no lleva avisos en la partida
   function checkFrenzy() {
     if (!roundLive || frenzyOn || !gameState || !gameState.frenzy) return;
     frenzyOn = true;
-    toast('Frenesí: más comida hasta el final', 'info', 3000);
     ui(function () { Backdrop.pulse('#EAC255', 0.25); });
     ui(function () { Sound.setEnergy(2); });
   }

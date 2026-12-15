@@ -758,7 +758,7 @@ Responsable: ESCENAS (`Overlays.roundStart()`) y ARENA (`Arena.onRoundStart()`),
 
 ### 4.15 Últimos 10 segundos
 
-Antes, a los 20 segundos, empieza el frenesí (`gameState.frenzy`, `docs/GAMEPLAY_SPEC.md`): la comida base sube un 50 % y aparece con la animación de 5.11, de a una por paso. INTEGRADOR muestra una vez el toast "Frenesí: más comida hasta el final" (info, 3 s) y llama a `Backdrop.pulse('#EAC255', 0.25)`; el temporizador ya está en la fase `warn`.
+Antes, a los 15 segundos, empieza el frenesí (`gameState.frenzy`, `docs/GAMEPLAY_SPEC.md`): la comida base sube hasta el doble y aparece con la animación de 5.11, de a una por paso. El HUD muestra el chip "Frenesí" mientras dura (sección 6, sin toast: la arena no lleva avisos en la partida) e INTEGRADOR llama a `Backdrop.pulse('#EAC255', 0.25)` y sube el ritmo de la música; el temporizador ya está en la fase `warn`.
 
 Disparador: `roundTimeLeft` llega a 10. Lo pinta cada responsable en lo suyo:
 
@@ -1208,6 +1208,8 @@ Fases del temporizador (`data-phase`, también reflejado en `#scene-arena[data-p
 
 **Efectos propios**: un `.hud-shield` por tipo (`data-effect`), en orden fijo: escudo, boca grande y abanico. Cada uno aparece con el revelado de 4.20 cuando el efecto está en `effects` del jugador propio: icono de 18 px (magnetosfera, agujero negro o estrella triple), la palabra ("Escudo", "Boca grande", "Abanico"), el tiempo restante con coma decimal ("3,2 s", calculado con la hora del servidor del instante dibujado, que llega en `serverNow`: el reloj del cliente puede estar desfasado) y una barra de 40 × 3 px que se vacía. El abanico no vence (`docs/GAMEPLAY_SPEC.md`, etapa 5): aparece mientras el jugador tiene `fanShots`, muestra las ráfagas que quedan ("×3", "×2", "×1") en lugar del tiempo, y su barra baja una parte con cada ráfaga. El color sale de `--fx`: `#C7B8FF` para el escudo, `#F29BC9` para la boca grande y `#F0875F` para el abanico; borde y fondo son ese color al 40 % y al 7 %. El icono late a 1,6 Hz. Al vencer, sale con opacidad y escala 0,9 en 240 ms. Con dos o más a la vez, cada uno queda en icono y tiempo: la palabra pasa a ser solo para el lector de pantalla y la barra se oculta, así los tres entran en la columna sin pisar el temporizador.
 
+**Frenesí**: `.hud-frenzy`, primero en `.hud-status`, mientras `gameState.frenzy` y la partida en juego (`HUD.update` recibe `frenzy`; se apaga al terminar y con `HUD.reset`). Píldora como la del espectador pero en `--bio-lime` (el dorado del pulso del fondo; borde al 40 %, fondo al 7 %), con el icono del planeta con luna (`#i-plankton`) y "Frenesí". Entra con el revelado de 4.20. No es un `.hud-shield`: no compacta los efectos ni esconde el largo propio. En la columna del celular horizontal va apilado (icono arriba, palabra en 12 px), porque la columna deja 56 px. Reemplaza al toast que tapaba la arena.
+
 **Espectador**: `.hud-spectator`, píldora con borde violeta, icono de ojo y "Espectador".
 
 ### 6.2 Marcador (`.hud-board`)
@@ -1386,7 +1388,7 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `spectatingStarted` | Mirando la sala {código} | info |
 | `spectatorJoined` | {nombre} está mirando la partida | info |
 | `consumableEvents` (soy yo) | Escudo activo: bloquea un disparo / Boca grande: comes desde más lejos / Abanico: tus próximos 3 disparos salen de a tres | success, 2500 ms |
-| `gameState.frenzy` (empieza) | Frenesí: más comida hasta el final | info, 3000 ms |
+| `gameState.frenzy` (empieza) | Sin toast (chip "Frenesí" del HUD, sección 6) | |
 | `hitEvents` con `eliminated` (soy yo) | Quedaste fuera: sigues mirando hasta el final | info, 3500 ms |
 | `hitEvents` con `eliminated` (otra) | {atacante} dejó fuera a {víctima} / {víctima} quedó fuera (con su propio disparo) | info, 2500 ms |
 | Eliminación que termina la partida | Sin toast (lo cuenta el final) | |
