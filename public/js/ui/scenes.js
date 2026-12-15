@@ -1992,7 +1992,7 @@
       intro.promptKey = '\u0000default';
       if (!intro.promptNodes.length) setPrompt(null);
     }
-    if (intro.tag && !intro.tag.textContent.trim()) intro.tag.textContent = 'Multijugador en tiempo real';
+    if (intro.tag && !intro.tag.textContent.trim()) intro.tag.textContent = 'come, apunta, dispara.';
     const T = intro.title, G = intro.tag, P = intro.prompt;
     if (T) T.style.opacity = '0';
     if (G) G.style.opacity = '0';
@@ -2008,7 +2008,7 @@
       if (T) { setMask(T, -40); T.style.removeProperty('opacity'); }
       introTimer(1100, function () {
         if (!T) return;
-        introAnim(T, [{ fontWeight: 200, letterSpacing: '0.08em', textShadow: '0 0 0 rgba(94,216,196,0), 0 0 0 rgba(94,216,196,0)' }, {}],
+        introAnim(T, [{ fontWeight: 400, letterSpacing: '0.08em', textShadow: '0 0 0 rgba(94,216,196,0), 0 0 0 rgba(94,216,196,0)' }, {}],
           { duration: 1100, easing: M.out, fill: 'backwards' });
         startMaskLoop(T);
       });

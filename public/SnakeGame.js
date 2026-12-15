@@ -568,7 +568,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // Aviso al tomar cada consumible (solo a quien lo toma)
   const PICKUP_TOASTS = {
     immunity: 'Escudo activo: bloquea un disparo',
-    bigMouth: 'Boca grande: comés desde más lejos',
+    bigMouth: 'Boca grande: comes desde más lejos',
     fan: 'Abanico: tus próximos {n} disparos salen de a tres'
   };
 
