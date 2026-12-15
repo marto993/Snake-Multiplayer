@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const noop = function () {};
   const Scenes = window.Scenes || { go: noop, current: function () { return null; }, onEnter: function () { return noop; }, playIntro: function () { return Promise.resolve({}); } };
   const Overlays = window.Overlays || { countdown: noop, roundStart: noop, roundEnd: noop, closeRoundEnd: noop, final: noop, hideAll: noop, open: noop, close: noop };
-  const Toasts = window.Toasts || { show: noop };
+  const Toasts = window.Toasts || { show: noop, clear: noop };
   const HUD = window.HUD || { update: noop, show: noop, hide: noop, reset: noop };
   const Backdrop = window.Backdrop || { setMood: noop, pulse: noop };
   const Arena = window.Arena || null;
@@ -1546,8 +1546,10 @@ document.addEventListener('DOMContentLoaded', function () {
     ui(function () { Sound.play('pulso'); });
     // Al empezar la cuenta se cierra el panel de sonido: con el foco en un deslizador, las flechas
     // moverían el volumen. El foco vuelve al botón que lo abrió, y el de la barra superior en la
-    // partida no se ve. Después se puede volver a abrir desde el HUD.
+    // partida no se ve. Después se puede volver a abrir desde el HUD. También se descartan los avisos
+    // que venían de la sala (una invitación dura 9 s): ya no aplican y taparían la arena.
     if (starting) ui(function () {
+      Toasts.clear();
       SoundPanel.close();
       const focused = document.activeElement;
       if (focused && focused.closest && focused.closest('#topbar, #soundPanel')) focused.blur();

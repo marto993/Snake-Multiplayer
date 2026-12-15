@@ -2332,6 +2332,11 @@ body[data-scene="final"] #toasts { top: 20px; }
 .toast:focus-within .toast-progress,
 .toast.is-paused .toast-progress { animation-play-state: paused; }
 @keyframes bio-toast-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* En partida: uno a la vez (scenes.js), compacto y sin eventos de puntero, así un pulgar que cae
+   encima mueve el joystick igual. En celular horizontal va centrado arriba (fin de la sección 18). */
+body[data-scene="game"] .toast { pointer-events: none; gap: 10px; padding: 8px 12px; }
+body[data-scene="game"] .toast-text { font-size: var(--bio-fs-14); line-height: 20px; }
+body[data-scene="game"] .toast-dot { margin-top: 5px; }
 
 /* --------------------------------------------------------------------------
    15. Pie
@@ -2861,6 +2866,18 @@ html { scroll-padding-top: calc(var(--bio-topbar-h) + 12px); }
   #scene-arena[data-mode="game"] .hud-shield { flex-direction: column; height: auto; max-width: 100%; padding: 4px 6px; gap: 2px; border-radius: 14px; }
   #scene-arena[data-mode="game"] :is(.hud-shield-label, .hud-row.is-immune .hud-name) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* Celular horizontal en partida: el único aviso va centrado arriba, del ancho de su texto. A la
+   derecha pisaba el marcador y la arena; en el iPhone SE iba a todo el ancho. */
+@media (orientation: landscape) and (height <= 560px) {
+  body[data-scene="game"] #toasts {
+    top: 8px;
+    left: 50%;
+    right: auto;
+    width: max-content;
+    max-width: min(420px, 60cqi);
+    transform: translateX(-50%);
   }
 }
 /* En partida la página no rebota ni recarga al arrastrar */

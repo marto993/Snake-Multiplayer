@@ -343,7 +343,6 @@
       const node = mk('div', 'toast');
       node.setAttribute('data-type', type);
       node.setAttribute('role', type === 'error' ? 'alert' : 'status');
-      node.style.pointerEvents = 'auto';
       const dot = mk('i', 'toast-dot'); dot.setAttribute('aria-hidden', 'true');
       const p = mk('p', 'toast-text', text);
       node.appendChild(dot);
@@ -395,12 +394,14 @@
       node.addEventListener('focusout', function () { setTimeout(function () { resumeTimer(it); }, 0); });
       startTimer(it);
 
-      // Tope de visibles: el más viejo sale antes de tiempo
+      // Tope de visibles: el más viejo sale antes de tiempo. En la partida, uno solo: la arena no
+      // lleva avisos apilados (docs/VISUAL_SPEC.md, 4.19)
+      const cap = doc.body && doc.body.getAttribute('data-scene') === 'game' ? 1 : MAX;
       let visible = 0;
       for (let i = 0; i < items.length; i++) {
         if (items[i].leaving) continue;
         visible++;
-        if (visible > MAX) dismiss(items[i]);
+        if (visible > cap) dismiss(items[i]);
       }
 
       if (type === 'invitation') {
