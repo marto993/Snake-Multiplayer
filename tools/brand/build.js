@@ -50,10 +50,17 @@ function pngSize(buf) {
 // Versión de un archivo para su URL: WhatsApp y LinkedIn guardan la imagen por URL
 const assetVersion = buf => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 8);
 
-const markSvg = () =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="416" height="384" viewBox="${logo.MARK_VIEWBOX}">${logo.markInner()}</svg>`;
+// Los dos símbolos del wordmark como archivos SVG sueltos, a 4 veces el tamaño de su viewBox
+function standaloneSvg(viewBox, inner) {
+  const [, , w, h] = viewBox.split(' ').map(Number);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 4}" height="${h * 4}" viewBox="${viewBox}">${inner}</svg>`;
+}
+const GENERATED = {
+  '/tools/brand/letter.svg': () => standaloneSvg(logo.LETTER_VIEWBOX, logo.letterInner()),
+  '/tools/brand/shot.svg': () => standaloneSvg(logo.SHOT_VIEWBOX, logo.shotInner())
+};
 
-// Sirve /public/… y /tools/brand/… del repo, más el símbolo generado; recibe el resultado en /result
+// Sirve /public/… y /tools/brand/… del repo, más los símbolos generados; recibe el resultado en /result
 function startServer(onResult) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -68,9 +75,9 @@ function startServer(onResult) {
       });
       return;
     }
-    if (url.pathname === '/tools/brand/mark.svg') {
+    if (GENERATED[url.pathname]) {
       res.writeHead(200, { 'content-type': TYPES['.svg'] });
-      return res.end(markSvg());
+      return res.end(GENERATED[url.pathname]());
     }
     const file = path.normalize(path.join(ROOT, decodeURIComponent(url.pathname)));
     const allowed = [path.join(ROOT, 'public') + path.sep, path.join(ROOT, 'tools', 'brand') + path.sep];

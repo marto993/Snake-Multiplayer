@@ -197,7 +197,7 @@ strong, b { font-weight: 600; }
 [data-reveal]:not(.hidden) { animation: bio-reveal var(--bio-dur-base) var(--bio-ease-out) both; }
 @keyframes bio-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-/* Tipografía display (Fraunces itálica, nunca por debajo de 32 px) */
+/* Tipografía display (Fraunces itálica, nunca por debajo de 32 px salvo el logo de la barra en ≤480px) */
 .display,
 .intro-title, .wordmark, .login-wordmark, .scene-title, .modal-title,
 .final-title, .countdown-number, .round-go {
@@ -306,18 +306,32 @@ body[data-scene="login"] #profileView {
   user-select: none;
   flex-shrink: 0;
 }
-/* Logo: la criatura con forma de s (#logo-snake, de tools/brand/logo.js) junto a "snake", en
-   peso 600. Solo los tres wordmarks: los demás títulos en Fraunces siguen en 300. El resplandor
-   va acá y no en el SVG (un filtro SVG dejaba ver el borde de su región junto al disparo). */
+/* Logo: "Snake." en peso 600, con la criatura (#logo-snake-s, de tools/brand/logo.js) como S y el
+   disparo (#logo-snake-shot) como punto final. Solo los tres wordmarks: los demás títulos en
+   Fraunces siguen en 300. El resplandor va acá y no en el SVG (un filtro SVG dejaba ver el borde
+   de su región junto al disparo). */
 .intro-title, .wordmark, .login-wordmark { font-weight: 600; white-space: nowrap; }
-.logo-mark {
+/* La criatura va a la altura de una mayúscula, apenas bajo la línea de base. La "s" real queda
+   debajo, transparente, para que el lector de pantalla, la búsqueda y el copiar den "snake": su
+   avance en Fraunces 600 itálica es 0,382em, y el margen negativo la mete bajo la criatura dejando
+   0,06em de aire hasta la "n". */
+.logo-s {
   display: inline-block;
-  height: 1.05em;
-  width: calc(1.05em * 104 / 96);
-  margin-right: 0.2em;
-  vertical-align: -0.12em;
+  height: 0.75em;
+  width: calc(0.75em * 71.27 / 83.55);
+  margin-right: calc(0.06em - 0.382em);
+  vertical-align: -0.015em;
   overflow: visible;
   filter: drop-shadow(0 0 0.12em rgba(94, 216, 196, 0.45));
+}
+.logo-s-text { color: transparent; text-shadow: none; }
+.logo-shot {
+  display: inline-block;
+  height: 0.11em;
+  width: calc(0.11em * 20.6 / 9.2);
+  margin-left: 0.03em;
+  overflow: visible;
+  filter: drop-shadow(0 0 0.06em rgba(234, 194, 85, 0.55));
 }
 
 /* Botón de sonido: en la esquina, a la derecha del chip de perfil; abre el panel de sonido.
@@ -2541,12 +2555,13 @@ body[data-scene="final"] #toasts { top: 20px; }
   }
   body:not([data-scene="login"]):not([data-scene="lobby"]):not([data-scene="room"]) #gameFooter { display: none; }
   /* el botón del dock se integra a la barra superior, junto al wordmark: no tapa contenido.
-     El logo (símbolo + "snake" en Fraunces 600) mide unas 3,7 veces su tamaño de letra; 12px de aire. */
+     El logo ("Snake." en Fraunces 600, con la criatura como S) mide 2,93 veces su tamaño de letra
+     contando su relleno; 12px de aire. */
   .dock-toggle {
     z-index: calc(var(--bio-z-chrome) + 2);
     top: calc((var(--bio-topbar-h) - 40px) / 2);
     bottom: auto;
-    left: calc(var(--bio-gutter) + var(--bio-topbar-logo) * 3.7 + 12px);
+    left: calc(var(--bio-gutter) + var(--bio-topbar-logo) * 2.93 + 12px);
     right: auto;
     height: 40px;
     min-width: 44px;
@@ -2615,9 +2630,9 @@ body[data-scene="final"] #toasts { top: 20px; }
 }
 
 @media (width <= 480px) {
-  /* el logo de la barra se achica entero (símbolo y texto juntos) para que el botón del dock
-     quede donde estaba con el wordmark de solo texto */
-  :root { --bio-topbar-logo: 22px; }
+  /* el logo de la barra se achica para que el botón del dock quede donde estaba con el wordmark
+     de solo texto */
+  :root { --bio-topbar-logo: 27px; }
   .login-wordmark { font-size: var(--bio-fs-48); }
   .profile-chip-name { max-width: 8ch; }
   .footer-content { flex-direction: column; gap: 4px; }

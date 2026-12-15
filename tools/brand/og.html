@@ -16,9 +16,10 @@
   /* la composición se arma en el DOM solo para medirla; se dibuja en canvas */
   #layout { position: absolute; left: 0; top: 0; width: 1200px; height: 630px; visibility: hidden; }
   #lockup { position: absolute; left: 72px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 30px; }
-  #lockup .row { display: flex; align-items: center; gap: 22px; }
-  #lockup .icon { width: 128px; height: calc(128px * 96 / 104); }
-  #lockup .wm { font: italic 600 122px Fraunces; line-height: 1; margin-top: -6px; }
+  /* "Snake." con las mismas medidas que .logo-s y .logo-shot de theme.css */
+  #lockup .wm { font: italic 600 150px Fraunces; line-height: 1; white-space: nowrap; }
+  #lockup .cap { display: inline-block; height: 0.75em; width: calc(0.75em * 71.27 / 83.55); margin-right: calc(0.06em - 0.382em); vertical-align: -0.015em; }
+  #lockup .shot { display: inline-block; height: 0.11em; width: calc(0.11em * 20.6 / 9.2); margin-left: 0.03em; }
   #lockup .tag { font: 600 42px Recursive; }
   #lockup .tag b { font-weight: 700; }
   /* marca de línea de base: un inline-block vacío apoya su borde inferior en la base */
@@ -41,7 +42,7 @@
 <canvas id="game" width="768" height="432"></canvas>
 <div id="layout" aria-hidden="true">
   <div id="lockup">
-    <div class="row"><span class="icon" id="iconBox"></span><span class="wm" id="wm"><i class="bl"></i>snake</span></div>
+    <div class="wm" id="wm"><span class="cap" id="letterBox"></span>s<i class="bl"></i>nake<span class="shot" id="shotBox"></span></div>
     <div class="tag" id="tag"><i class="bl"></i>come, apunta, <b><i class="bl"></i>dispara.</b></div>
   </div>
 </div>
@@ -64,7 +65,7 @@
   const LABEL_LINE = 'const above = hy - (0.9 * ss + 8);';
   const LABEL_PATCH = 'const crownLift = (lastState && lastState.leaderId != null && rec === snakeRecs.get(lastState.leaderId)) ? 0.85 * ss : 0; const above = hy - (0.9 * ss + 8) - crownLift;';
   const FONTS = [
-    ['italic 600 122px Fraunces', 'snake'],
+    ['italic 600 150px Fraunces', 'snake'],
     ['600 42px Recursive', 'come, apunta,'],
     ['700 42px Recursive', 'dispara.']
   ];
@@ -183,7 +184,7 @@
   try {
     const scene = await (await fetch('scene.json')).json();
     await requireFonts();
-    const [mark, favicon] = await Promise.all([loadImage('mark.svg'), loadImage('/public/favicon.svg')]);
+    const [letter, shot, favicon] = await Promise.all([loadImage('letter.svg'), loadImage('shot.svg'), loadImage('/public/favicon.svg')]);
     const sceneCanvas = await renderScene(scene);
 
     const out = document.createElement('canvas');
@@ -205,21 +206,25 @@
     g.fillRect(0, 0, OUT_W, OUT_H);
     vignette(g);
 
-    // el logo: la criatura con un resplandor de sí misma (desenfoque de 5 unidades del símbolo)
-    const icon = document.getElementById('iconBox').getBoundingClientRect();
-    g.filter = 'blur(' + (5 * icon.width / 104) + 'px)';
-    g.drawImage(mark, icon.left, icon.top, icon.width, icon.height);
-    g.filter = 'none';
-    g.drawImage(mark, icon.left, icon.top, icon.width, icon.height);
+    // "Snake.": la criatura como S y el disparo como punto, cada uno con un resplandor de sí mismo
+    // (una copia desenfocada de 5 unidades de su viewBox debajo del dibujo)
+    const glowDraw = (img, box, units) => {
+      g.filter = 'blur(' + (5 * box.height / units) + 'px)';
+      g.drawImage(img, box.left, box.top, box.width, box.height);
+      g.filter = 'none';
+      g.drawImage(img, box.left, box.top, box.width, box.height);
+    };
+    glowDraw(letter, document.getElementById('letterBox').getBoundingClientRect(), 83.55);
+    glowDraw(shot, document.getElementById('shotBox').getBoundingClientRect(), 9.2);
 
-    // "snake" con la luz estelar de la intro
+    // "nake" con la luz estelar de la intro
     const [wmBase, tagBase, shotBase] = [...document.querySelectorAll('#lockup .bl')].map(b => b.getBoundingClientRect());
     g.textBaseline = 'alphabetic';
     g.font = FONTS[0][0];
-    textGlow(g, 'snake', wmBase.left, wmBase.bottom, 'rgba(246, 243, 238, 0.16)', 28);
-    textGlow(g, 'snake', wmBase.left, wmBase.bottom, 'rgba(94, 216, 196, 0.10)', 90);
+    textGlow(g, 'nake', wmBase.left, wmBase.bottom, 'rgba(246, 243, 238, 0.16)', 28);
+    textGlow(g, 'nake', wmBase.left, wmBase.bottom, 'rgba(94, 216, 196, 0.10)', 90);
     g.fillStyle = PEARL;
-    g.fillText('snake', wmBase.left, wmBase.bottom);
+    g.fillText('nake', wmBase.left, wmBase.bottom);
 
     // la frase, con el remate en dorado
     g.font = FONTS[1][0];

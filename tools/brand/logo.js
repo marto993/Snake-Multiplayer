@@ -1,12 +1,15 @@
 /*
  * Logo: la criatura con forma de s y su disparo (docs/VISUAL_SPEC.md, sección 4.5).
  *
- * Genera el <symbol id="logo-snake"> del sprite de public/index.html y public/favicon.svg.
- * test/brand.test.js exige que los dos coincidan con lo que genera este módulo: si cambia la
- * geometría, correr `node tools/brand/logo.js` y volver a pegar symbolMarkup() en el sprite.
+ * En el wordmark la criatura hace de S ("Snake.", inclinada como la itálica) y el disparo es el
+ * punto final: genera los dos <symbol> del sprite de public/index.html (logo-snake-s y
+ * logo-snake-shot). El favicon es la criatura derecha con su disparo (public/favicon.svg).
+ * test/brand.test.js exige que el sprite y el favicon coincidan con lo que genera este módulo: si
+ * cambia la geometría, correr `node tools/brand/logo.js`, volver a pegar symbolMarkup() en el
+ * sprite y correr `npm run brand` (los íconos PNG y la imagen del link también llevan el logo).
  *
- * El símbolo no tiene resplandor: lo agrega cada uso (CSS en la interfaz, sombra de canvas en la
- * imagen para compartir). Un filtro SVG dejaba ver el borde de su región junto al disparo.
+ * Los símbolos no tienen resplandor: lo agrega cada uso (CSS en la interfaz, una copia desenfocada
+ * en la imagen para compartir). Un filtro SVG dejaba ver el borde de su región junto al disparo.
  */
 'use strict';
 const fs = require('fs');
@@ -32,6 +35,10 @@ const HEAD_R = 11.5;
 const TAIL_R = 4;
 const HEAD = [64, 24];
 const HEAD_S = (HEAD_R / 0.5) * 0.92; // tamaño de celda equivalente para la cabeza (VISUAL_SPEC 5.4)
+const SHOT = { x: 99, y: 24, r: 4.6, len: 16 };
+// Como letra, la criatura se inclina como la itálica de Fraunces
+const SLANT_DEG = 10;
+const SLANT = Math.tan(SLANT_DEG * Math.PI / 180);
 
 const r2 = v => Math.round(v * 100) / 100;
 
@@ -120,17 +127,56 @@ function shotMarkup(x, y, r, len) {
     `<circle cx="${r2(x + r * 0.15)}" cy="${r2(y)}" r="${r2(r * 0.45)}" fill="${PEARL}"/>`;
 }
 
-// Elementos SVG de la criatura y su disparo, en MARK_VIEWBOX. shotR: radio del disparo (el
-// favicon lo agranda para que se vea a 16 px)
-function markInner({ shotR = 4.6 } = {}) {
+// La criatura sola: cuerpo, veta clara al centro y cabeza
+function creatureInner() {
   return `<path d="${taperedPath(HEAD_R, TAIL_R)}" fill="${BODY}"/>` +
     `<path d="${taperedPath(HEAD_R * 0.38, TAIL_R * 0.3)}" fill="${VEIN}" opacity="0.55"/>` +
-    headMarkup(HEAD[0], HEAD[1], HEAD_S) +
-    shotMarkup(99, 24, shotR, 16);
+    headMarkup(HEAD[0], HEAD[1], HEAD_S);
 }
 
+// Elementos SVG de la criatura y su disparo, en MARK_VIEWBOX. shotR: radio del disparo (el
+// favicon lo agranda para que se vea a 16 px)
+function markInner({ shotR = SHOT.r } = {}) {
+  return creatureInner() + shotMarkup(SHOT.x, SHOT.y, shotR, SHOT.len);
+}
+
+// Caja de la criatura inclinada. El cuerpo es la suma de discos de radio r(t) a lo largo del eje y
+// la cabeza una elipse; con skewX, un disco pasa a ser una elipse de semiancho r·√(1 + k²) y la
+// elipse de la cabeza una de semiancho √(rx² + k²·ry²). Da lo mismo que getBBox en Chromium.
+function slantedBox() {
+  const n = 400;
+  const pts = axisPoints(n);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const grow = (cx, cy, hw, hh) => {
+    x0 = Math.min(x0, cx - hw); x1 = Math.max(x1, cx + hw);
+    y0 = Math.min(y0, cy - hh); y1 = Math.max(y1, cy + hh);
+  };
+  const stretch = Math.sqrt(1 + SLANT * SLANT);
+  pts.forEach(([x, y], i) => {
+    const r = radius(i / (n - 1), HEAD_R, TAIL_R);
+    grow(x - SLANT * y, y, r * stretch, r);
+  });
+  const hx = HEAD[0] + 0.08 * HEAD_S;
+  const rx = 0.56 * HEAD_S;
+  const ry = 0.5 * HEAD_S;
+  grow(hx - SLANT * HEAD[1], HEAD[1], Math.sqrt(rx * rx + SLANT * SLANT * ry * ry), ry);
+  return [x0, y0, x1 - x0, y1 - y0].map(r2);
+}
+
+const LETTER_VIEWBOX = slantedBox().join(' ');
+const SHOT_VIEWBOX = [SHOT.x - SHOT.len, SHOT.y - SHOT.r, SHOT.len + SHOT.r, 2 * SHOT.r].map(r2).join(' ');
+
+// La criatura como S del wordmark, sin disparo, en LETTER_VIEWBOX
+const letterInner = () => `<g transform="skewX(-${SLANT_DEG})">${creatureInner()}</g>`;
+// El disparo solo, en SHOT_VIEWBOX: el punto final del wordmark
+const shotInner = () => shotMarkup(SHOT.x, SHOT.y, SHOT.r, SHOT.len);
+
 function symbolMarkup() {
-  return `<symbol id="logo-snake" viewBox="${MARK_VIEWBOX}">${markInner()}</symbol>`;
+  return `<symbol id="logo-snake-s" viewBox="${LETTER_VIEWBOX}">${letterInner()}</symbol>` +
+    `<symbol id="logo-snake-shot" viewBox="${SHOT_VIEWBOX}">${shotInner()}</symbol>`;
 }
 
 // Favicon: el símbolo sobre una baldosa oscura de esquinas redondeadas (radio del 22 %)
@@ -141,7 +187,7 @@ function faviconSvg() {
     `</svg>\n`;
 }
 
-module.exports = { MARK_VIEWBOX, markInner, symbolMarkup, faviconSvg };
+module.exports = { MARK_VIEWBOX, LETTER_VIEWBOX, SHOT_VIEWBOX, markInner, letterInner, shotInner, symbolMarkup, faviconSvg };
 
 if (require.main === module) {
   const out = path.join(__dirname, '../../public/favicon.svg');

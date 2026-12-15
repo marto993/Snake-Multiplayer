@@ -44,9 +44,28 @@ test('public/favicon.svg es el generado, y la medusa vieja ya no está', () => {
   assert.match(html, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/);
 });
 
-test('los tres wordmarks llevan el símbolo oculto para el lector y el texto snake', () => {
+test('la criatura hace de S: el símbolo de la letra va sin disparo y el del punto es el disparo', () => {
+  const sprite = logo.symbolMarkup();
+  const letter = sprite.match(/<symbol id="logo-snake-s" viewBox="[^"]+">(.*?)<\/symbol>/);
+  const shot = sprite.match(/<symbol id="logo-snake-shot" viewBox="[^"]+">(.*?)<\/symbol>/);
+  assert.ok(letter && shot, 'faltan los símbolos logo-snake-s y logo-snake-shot');
+  assert.ok(letter[1].includes('#5ED8C4') && letter[1].includes('skewX(-10)'));
+  assert.ok(!letter[1].includes('#EAC255'));
+  assert.ok(shot[1].includes('#EAC255'));
+});
+
+test('el viewBox de la letra encierra la criatura inclinada (contorno medido en Chromium: x 2,27, y 9,44, 71,19 × 83,52)', () => {
+  const [x, y, w, h] = logo.LETTER_VIEWBOX.split(' ').map(Number);
+  assert.ok(Math.abs(x - 2.27) < 0.6 && Math.abs(y - 9.44) < 0.6, `origen ${x} ${y}`);
+  assert.ok(Math.abs(w - 71.19) < 0.6, `ancho ${w}`);
+  assert.ok(Math.abs(h - 83.52) < 0.6, `alto ${h}`);
+});
+
+test('los tres wordmarks: la criatura como S, la s real transparente para el lector, y el disparo como punto', () => {
   const html = readIndex();
-  const mark = '<svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#logo-snake"/></svg>snake';
+  const mark = '<svg class="logo-s" aria-hidden="true" focusable="false"><use href="#logo-snake-s"/></svg>' +
+    '<span class="logo-s-text">s</span>nake' +
+    '<svg class="logo-shot" aria-hidden="true" focusable="false"><use href="#logo-snake-shot"/></svg>';
   assert.ok(html.includes(`<h1 class="intro-title" tabindex="-1">${mark}</h1>`));
   assert.ok(html.includes(`<span class="login-wordmark" data-wordmark-target>${mark}</span>`));
   assert.ok(html.includes(`<span class="wordmark" data-wordmark-target>${mark}</span>`));
