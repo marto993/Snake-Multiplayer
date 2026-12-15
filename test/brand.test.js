@@ -20,9 +20,9 @@ test('la bajada de la intro y del login es la frase, con el remate dorado', () =
   assert.ok(!html.includes('Multijugador en tiempo real'));
 });
 
-test('el aviso de la boca grande tutea', () => {
-  const js = fs.readFileSync(path.join(__dirname, '../public/SnakeGame.js'), 'utf8');
-  assert.ok(js.includes("'Boca grande: comes desde más lejos'"));
+// Qué hace cada poder se explica en la sala (la partida ya no avisa al tomarlo)
+test('la leyenda de la boca grande tutea', () => {
+  assert.ok(readIndex().includes('<b>Boca grande</b>: comes desde más lejos.'));
 });
 
 const logo = require('../tools/brand/logo');

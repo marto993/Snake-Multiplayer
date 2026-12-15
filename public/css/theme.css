@@ -169,7 +169,7 @@ strong, b { font-weight: 600; }
 /* Cortes de línea: títulos parejos y párrafos sin una palabra sola en la última línea.
    Solo en estos elementos (no en *: tiene costo) y sin balance en cajas visibles. */
 .panel-title, .scene-title, .modal-title, .rotate-hint-title { text-wrap: balance; }
-.field-help, .config-info, .controls-hint > p, .final-message, .final-hint, .rotate-hint-text { text-wrap: pretty; }
+.field-help, .controls-hint > p, .final-message, .final-hint, .rotate-hint-text { text-wrap: pretty; }
 
 ::selection { background: rgba(94, 216, 196, 0.28); color: var(--bio-pearl); }
 
@@ -1716,14 +1716,6 @@ kbd {
   box-shadow: 0 0 0 6px rgba(94, 216, 196, 0.18);
 }
 .difficulty-option:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
-.config-info {
-  margin: 14px 0 16px;
-  padding-inline-start: 12px;
-  border-inline-start: 2px solid rgba(199, 184, 255, 0.4);
-  font-size: var(--bio-fs-14);
-  line-height: 20px;
-  color: var(--bio-ink-2);
-}
 
 /* Ayuda de controles: tres variantes */
 .controls-hint {
@@ -1739,6 +1731,13 @@ kbd {
 .controls-hint[data-variant="touch"] > [data-hint="touch"] { display: block; }
 .controls-hint[data-variant="spectator"] > [data-hint="spectator"] { color: var(--bio-invite); }
 .controls-hint kbd { margin: 0 1px; }
+/* Poderes: qué hace cada uno, con el icono y el color de su chip del HUD (spec 6) */
+.powers-legend { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; font-size: var(--bio-fs-14); line-height: 20px; color: var(--bio-ink-2); max-width: 64ch; }
+.powers-legend li { --fx: var(--bio-shield); display: flex; align-items: flex-start; gap: 10px; }
+.powers-legend li[data-effect="bigMouth"] { --fx: #F29BC9; }
+.powers-legend li[data-effect="fan"] { --fx: #F0875F; }
+.powers-legend svg { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; color: var(--fx); }
+.powers-legend b { font-weight: 600; color: var(--fx); }
 
 /* En partida, el panel de sala se reduce a banner, código y controles */
 #scene-arena[data-mode="game"] .players-block,

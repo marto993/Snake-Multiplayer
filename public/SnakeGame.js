@@ -565,13 +565,6 @@ document.addEventListener('DOMContentLoaded', function () {
     if (timeline) timeline.clear();
   }
 
-  // Aviso al tomar cada consumible (solo a quien lo toma)
-  const PICKUP_TOASTS = {
-    immunity: 'Escudo activo: bloquea un disparo',
-    bigMouth: 'Boca grande: comes desde más lejos',
-    fan: 'Abanico: tus próximos {n} disparos salen de a tres'
-  };
-
   function snakeName(id) {
     for (let i = 0; i < snakes.length; i++) if (snakes[i].id === id) return snakes[i].name;
     return '';
@@ -600,11 +593,6 @@ document.addEventListener('DOMContentLoaded', function () {
     callEach(data.hitEvents, function (event) {
       if (event.targetId === socket.id && !isSpectating) rumble(!!event.headshot || !!event.eliminated);
       if (event.eliminated && !ends) eliminationToast(event);
-    });
-    callEach(data.consumableEvents, function (event) {
-      const shots = (roomConfig && roomConfig.consumables && roomConfig.consumables.fan && +roomConfig.consumables.fan.shots) || 3;
-      const message = PICKUP_TOASTS[event.consumableType];
-      if (message && event.playerId === socket.id && !isSpectating) toast(message.replace('{n}', shots), 'success', 2500);
     });
   }
 
