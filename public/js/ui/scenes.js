@@ -395,11 +395,14 @@
       startTimer(it);
 
       // Tope de visibles: el más viejo sale antes de tiempo. En la partida, uno solo: la arena no
-      // lleva avisos apilados (docs/VISUAL_SPEC.md, 4.19)
-      const cap = doc.body && doc.body.getAttribute('data-scene') === 'game' ? 1 : MAX;
+      // lleva avisos apilados (docs/VISUAL_SPEC.md, 4.19); pero uno trivial no saca a un error, que
+      // queda hasta vencer (por ejemplo, "Se perdió la conexión" y enseguida la M)
+      const inGame = !!doc.body && doc.body.getAttribute('data-scene') === 'game';
+      const cap = inGame ? 1 : MAX;
       let visible = 0;
       for (let i = 0; i < items.length; i++) {
         if (items[i].leaving) continue;
+        if (inGame && items[i].type === 'error' && type !== 'error') continue;
         visible++;
         if (visible > cap) dismiss(items[i]);
       }

@@ -166,7 +166,10 @@ document.addEventListener('DOMContentLoaded', function () {
   let finalTimer = 0;           // espera entre gameEnd y la pantalla final
   let tensionOn = false;        // últimos 10 segundos
   let frenzyOn = false;         // ya se avisó el frenesí de esta partida
-  const pendingWatchers = new Set();   // quienes empezaron a mirar durante la partida: se cuentan al final
+  // Avisos que no son urgentes ni los causó el jugador y llegan con la partida en juego (alguien empezó a
+  // mirar, una invitación, ser el anfitrión nuevo): esperan a la pantalla final para no tapar la arena.
+  // Texto → tipo, así el mismo aviso sale una sola vez.
+  const laterToasts = new Map();
   let lastPulseSecond = -1;
   let keyboardSeen = false;
   let previewList = [];         // criaturas de la sala para Arena.renderIdle
@@ -243,6 +246,14 @@ document.addEventListener('DOMContentLoaded', function () {
     ui(function () { Toasts.show(String(message).trim(), type || 'info', duration, opts); });
   }
   const addCanvasNotification = toast; // alias de compatibilidad con el nombre anterior
+
+  // Partida en juego, desde la cuenta regresiva: la arena no lleva avisos que puedan esperar
+  function matchLive() { return roundLive || countdownActive; }
+  function toastAfterMatch(message, type) { laterToasts.set(String(message), type); }
+  function flushLaterToasts() {
+    laterToasts.forEach(function (type, message) { toast(message, type); });
+    laterToasts.clear();
+  }
 
   function markInvalid(input) {
     if (!input) return;
@@ -504,7 +515,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Desde una sala no se puede saltar a otra (el servidor no la abandona): solo se avisa.
     if (currentRoomId) {
-      toast(message, 'invitation');
+      if (matchLive()) toastAfterMatch(message, 'invitation');
+      else toast(message, 'invitation');
       return;
     }
     if (roomIdInput) roomIdInput.value = String(roomId).toUpperCase();
@@ -1349,7 +1361,6 @@ document.addEventListener('DOMContentLoaded', function () {
     roundLive = false;
     freezeUntil = 0;
     countdownActive = false;
-    pendingWatchers.clear();   // sin pantalla final no hay a quién contarle quién miró
     gameState = Object.assign({}, gameState, { playing: false });
     resetTimeline();
     resetTension();
@@ -1361,6 +1372,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     ui(function () { Scenes.go('room'); });
+    flushLaterToasts();   // sin pantalla final: los avisos que esperaban salen en la sala
     updatePlayerList();
     updateConfigPanel();
     updateOnlinePlayersList(onlinePlayers);
@@ -1423,7 +1435,8 @@ document.addEventListener('DOMContentLoaded', function () {
     roomHostName = data.hostName || '';
     if (data.hostId === socket.id && !isSpectating) {
       isHost = true;
-      toast('Ahora eres el anfitrión de la sala', 'info');
+      if (matchLive()) toastAfterMatch('Ahora eres el anfitrión de la sala', 'info');
+      else toast('Ahora eres el anfitrión de la sala', 'info');
     }
     updateRoomInfo();
     updatePlayerList();
@@ -1626,13 +1639,9 @@ document.addEventListener('DOMContentLoaded', function () {
   socket.on('spectatorJoined', function (data) {
     if (isSpectating) return; // no mostrar a otros espectadores
     const name = data && data.spectatorName ? data.spectatorName : 'Alguien';
-    if (roundLive || countdownActive) { pendingWatchers.add(name); return; }
+    if (matchLive()) { toastAfterMatch(name + ' miró la partida', 'info'); return; }
     toast(name + ' está mirando la partida', 'info');
   });
-  function flushWatchers() {
-    pendingWatchers.forEach(function (name) { toast(name + ' miró la partida', 'info'); });
-    pendingWatchers.clear();
-  }
 
   socket.on('spectatorLeft', function () {
     // Sin cambios visibles por ahora
@@ -1711,7 +1720,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!matchFinished) return; // ya arrancó otra partida
       ui(function () { Overlays.final(data, { isMe: function (id) { return !isSpectating && id === socket.id; } }); });
       syncFinalControls();
-      flushWatchers();
+      flushLaterToasts();
     }, FINAL_DELAY_MS);
 
     if (currentPlayerId) {
@@ -1840,7 +1849,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // Estado local al salir de una sala (vuelta al lobby, cierre de sesión o reconexión)
   function leaveRoomLocally() {
     clearTimeout(finalTimer); finalTimer = 0;
-    pendingWatchers.clear();
+    laterToasts.clear();   // fuera de la sala ya no aplican
     currentRoomId = null;
     isHost = false;
     isSpectating = false;

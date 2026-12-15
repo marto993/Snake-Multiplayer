@@ -811,7 +811,7 @@ Responsable: ESCENAS (`Toasts.show(message, type, durationMs, opts)`). Contenedo
 
 - Posición: desde 769 px, arriba a la derecha (`top: 80px; right: var(--bio-gutter); width: 360px`); en partida baja a `top: 20px` porque `#topbar` no está. Hasta 768 px: arriba, a todo el ancho menos el margen.
 - Máximo 3 visibles; si llega un cuarto, el más viejo sale antes de tiempo. El más nuevo queda arriba.
-- En partida (`body[data-scene="game"]`) la arena no lleva avisos apilados: uno solo a la vez (el nuevo saca al anterior), compacto (padding 8 px 12 px, texto de 14 / 20 px) y con `pointer-events: none`, así un pulgar que cae encima mueve el joystick igual. En celular horizontal (`(orientation: landscape) and (height <= 560px)`) va centrado arriba, a 8 px, del ancho de su texto y hasta `min(420px, 60cqi)`; antes iba a la derecha y pisaba el marcador y la arena (con tres, el 22 % de la arena en un iPhone 14 y el 56 % en un iPhone SE). En escritorio queda arriba a la derecha, sobre la barra del HUD. Al empezar la cuenta regresiva se descartan los avisos de la sala. Qué avisos salen durante la partida lo dice 8.5: casi todo lo cuentan la arena, el sonido y el HUD.
+- En partida (`body[data-scene="game"]`) la arena no lleva avisos apilados: uno solo a la vez (el nuevo saca al anterior), compacto (padding 8 px 12 px, texto de 14 / 20 px) y con `pointer-events: none`, así un pulgar que cae encima mueve el joystick igual. En celular horizontal (`(orientation: landscape) and (height <= 560px)`) va centrado arriba, a 8 px, del ancho de su texto y hasta `min(420px, 60cqi)`; antes iba a la derecha y pisaba el marcador y la arena (con tres, el 22 % de la arena en un iPhone 14 y el 56 % en un iPhone SE). En escritorio queda arriba a la derecha, sobre la barra del HUD. Un aviso trivial no saca a un `error` ("Se perdió la conexión" y enseguida la M): el error queda hasta vencer, con el nuevo debajo. Al empezar la cuenta regresiva se descartan los avisos de la sala. Qué avisos salen durante la partida lo dice 8.5: casi todo lo cuentan la arena, el sonido y el HUD, y lo que puede esperar (alguien que empezó a mirar, una invitación, ser el anfitrión nuevo) sale al aparecer la pantalla final.
 - Mensaje idéntico (mismo texto y tipo) dentro de 2000 ms: no se crea otro, se reinicia el tiempo del existente.
 - Duración por defecto: 3000 ms; `error` 4500 ms; `invitation` 9000 ms. El parámetro explícito manda.
 - Pieza: `.toast` con membrana (`rgba(12,12,20,0.92)`, borde de 1 px del color del tipo al 35 %, `--bio-radius-toast`, padding 12 px 14 px), un punto de 10 px del color del tipo con glow, el texto en Recursive 16 px (14 px en móvil) y, si hay `opts.actionLabel`, un botón píldora pequeño. Abajo, una barra de 2 px que se vacía durante la duración (color del tipo al 60 %) y se pausa con hover o foco.
@@ -1383,12 +1383,12 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `gameError` | Traducción de 8.6 | error |
 | `roomCreated` | Sala {código} creada. Comparte el código para invitar. | success |
 | `roomJoined` | Entraste a la sala {código} | success |
-| `newHost` (soy yo) | Ahora eres el anfitrión de la sala | info |
+| `newHost` (soy yo) | Ahora eres el anfitrión de la sala (con la partida en juego, espera a la pantalla final) | info |
 | Faltan jugadores (`updatePlayers`) | Sin toast (lo dice `#waitingSpan`) | |
 | `configUpdated` | Configuración actualizada | success |
 | `gameStart`, `countdown`, `roundEnd`, `gameEnd` | Sin toast (overlays) | |
 | `spectatingStarted` | Mirando la sala {código} | info |
-| `spectatorJoined` | Durante la partida, sin toast; al aparecer la pantalla final: {nombre} miró la partida (uno por nombre). Se descarta si la partida se corta o salgo de la sala | info |
+| `spectatorJoined` | Durante la partida, sin toast; al aparecer la pantalla final: {nombre} miró la partida (uno por nombre). Si la partida se corta, sale en la sala; si salgo de la sala, se descarta | info |
 | `consumableEvents` (soy yo) | Sin toast (anillo, sonido `poder` y chip del HUD; qué hace cada poder lo explica `.powers-legend` en la sala) | |
 | `gameState.frenzy` (empieza) | Sin toast (chip "Frenesí" del HUD, sección 6) | |
 | `hitEvents` con `eliminated` (soy yo) | Quedaste fuera: sigues mirando hasta el final | info, 3500 ms |
@@ -1401,7 +1401,7 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `profileLoaded` | Sin toast (lo dice la intro o la escena) | |
 | `backToMenuSuccess` | Sin toast | |
 | `invitationSent` | Invitación enviada a {nombre} | success |
-| `invitationReceived` | {nombre} te invita a la sala {código} | invitation, acción "Unirse" |
+| `invitationReceived` | {nombre} te invita a la sala {código} (estando en una sala, sin acción; si llega con la partida en juego, desde la cuenta regresiva, espera a la pantalla final) | invitation, acción "Unirse" |
 | Invitar durante una partida | No puedes invitar durante una partida | error |
 | Guardar sin ser anfitrión | Solo el anfitrión puede cambiar la configuración | error |
 | Mínimo mayor que máximo | El mínimo de jugadores no puede superar al máximo | error |
