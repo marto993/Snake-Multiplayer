@@ -543,8 +543,9 @@ body[data-scene]
 │        │  ├─ h2.players-heading, ol#playerList
 │        │  ├─ div#waitingSpan, button#startGameButton
 │        │  ├─ div#configPanel > #toggleConfigButton, div#configSettings
-│        │  │     (fieldset#difficultyPicker con tres label.difficulty-option, p.config-info)
-│        │  └─ div.controls-hint[data-variant]
+│        │  │     (fieldset#difficultyPicker con tres label.difficulty-option)
+│        │  ├─ div.controls-hint[data-variant]
+│        │  └─ ul.powers-legend  (un li[data-effect] por poder)
 │        ├─ div#hud  (display: contents)
 │        │  ├─ div.hud-bar
 │        │  └─ div.hud-side > ol.hud-board, p.hud-board-caption
@@ -678,6 +679,7 @@ Layout desde 1280 px. La grilla `.arena-layout` tiene tres columnas: izquierda d
 - `#startGameButton`: principal, ancho completo, respira solo cuando está visible.
 - `#configPanel`: acordeón. `#toggleConfigButton` es la fila cabecera (texto y chevron que rota 180° en 240 ms, con `aria-expanded`); `#configSettings` se despliega con el revelado de 4.20. Adentro, `#difficultyPicker` (leyenda "Nivel") apila tres opciones de al menos 48 px de alto: nombre en `--bio-ink` y una pista en `--bio-ink-2` a 14 px, con `--bio-radius-md` y fondo `rgba(12, 12, 20, 0.6)`. El radio nativo queda oculto pero recibe el foco, que se ve como el anillo turquesa de los campos. La opción marcada lleva borde turquesa y glow suave. El anfitrión cambia de nivel con un toque, sin botón de guardar: el servidor reparte el nivel a toda la sala. Los invitados ven las opciones deshabilitadas, con opacidad 0,6 y cursor `not-allowed`.
 - `.controls-hint`: tres variantes por `data-variant` (`player`, `spectator`, `touch`), cada una un párrafo que LAYOUT muestra u oculta por CSS. Las teclas van en `<kbd>` (fondo `abyss-600`, borde inferior de 2 px `abyss-500`, `--bio-radius-sm`, cifras MONO). INTEGRADOR elige la variante: `spectator` si mira, `touch` si `matchMedia('(pointer: coarse)')` y no hay teclado conocido, `player` en el resto.
+- `.powers-legend` (`aria-label="Poderes"`), debajo de `.controls-hint` y visible para todos en la sala: un renglón por poder con el icono de 18 px de su chip del HUD y el nombre en `<b>`, ambos en el color de su `--fx` (`#C7B8FF`, `#F29BC9`, `#F0875F`), y el resto en `--bio-ink-2`, 14 / 20 px. Explica qué hace cada poder antes de jugar: al tomarlo en la partida no sale ningún aviso (8.5). Reemplaza a la nota del escudo que solo veía el anfitrión en la configuración.
 
 Entre 1024 y 1279 px: dos columnas (izquierda de 260 px y centro); dock como botón flotante. Entre 769 y 1023 px: una columna centrada de hasta 640 px, con la arena arriba y `#gameInterface` debajo en dos columnas internas (jugadores a la izquierda, configuración a la derecha). Hasta 768 px: una columna; arena arriba a ancho completo; debajo, `#gameInterface`. `#startGameButton` queda `position: sticky; bottom: 12px` para que el anfitrión lo alcance sin scroll.
 
@@ -758,7 +760,7 @@ Responsable: ESCENAS (`Overlays.roundStart()`) y ARENA (`Arena.onRoundStart()`),
 
 ### 4.15 Últimos 10 segundos
 
-Antes, a los 20 segundos, empieza el frenesí (`gameState.frenzy`, `docs/GAMEPLAY_SPEC.md`): la comida base sube un 50 % y aparece con la animación de 5.11, de a una por paso. INTEGRADOR muestra una vez el toast "Frenesí: más comida hasta el final" (info, 3 s) y llama a `Backdrop.pulse('#EAC255', 0.25)`; el temporizador ya está en la fase `warn`.
+Antes, a los 15 segundos, empieza el frenesí (`gameState.frenzy`, `docs/GAMEPLAY_SPEC.md`): la comida base sube hasta el doble y aparece con la animación de 5.11, de a una por paso. El HUD muestra el chip "Frenesí" mientras dura (sección 6, sin toast: la arena no lleva avisos en la partida) e INTEGRADOR llama a `Backdrop.pulse('#EAC255', 0.25)` y sube el ritmo de la música; el temporizador ya está en la fase `warn`.
 
 Disparador: `roundTimeLeft` llega a 10. Lo pinta cada responsable en lo suyo:
 
@@ -809,6 +811,7 @@ Responsable: ESCENAS (`Toasts.show(message, type, durationMs, opts)`). Contenedo
 
 - Posición: desde 769 px, arriba a la derecha (`top: 80px; right: var(--bio-gutter); width: 360px`); en partida baja a `top: 20px` porque `#topbar` no está. Hasta 768 px: arriba, a todo el ancho menos el margen.
 - Máximo 3 visibles; si llega un cuarto, el más viejo sale antes de tiempo. El más nuevo queda arriba.
+- En partida (`body[data-scene="game"]`) la arena no lleva avisos apilados: uno solo a la vez (el nuevo saca al anterior), compacto (padding 8 px 12 px, texto de 14 / 20 px) y con `pointer-events: none`, así un pulgar que cae encima mueve el joystick igual. En celular horizontal (`(orientation: landscape) and (height <= 560px)`) va centrado arriba, a 8 px, del ancho de su texto y hasta `min(420px, 60cqi)`; antes iba a la derecha y pisaba el marcador y la arena (con tres, el 22 % de la arena en un iPhone 14 y el 56 % en un iPhone SE). En escritorio queda arriba a la derecha, sobre la barra del HUD. Un aviso trivial no saca a un `error` ("Se perdió la conexión" y enseguida la M): el error queda hasta vencer, con el nuevo debajo. Al empezar la cuenta regresiva se descartan los avisos de la sala. Qué avisos salen durante la partida lo dice 8.5: casi todo lo cuentan la arena, el sonido y el HUD, y lo que puede esperar (alguien que empezó a mirar, una invitación, ser el anfitrión nuevo) sale al aparecer la pantalla final.
 - Mensaje idéntico (mismo texto y tipo) dentro de 2000 ms: no se crea otro, se reinicia el tiempo del existente.
 - Duración por defecto: 3000 ms; `error` 4500 ms; `invitation` 9000 ms. El parámetro explícito manda.
 - Pieza: `.toast` con membrana (`rgba(12,12,20,0.92)`, borde de 1 px del color del tipo al 35 %, `--bio-radius-toast`, padding 12 px 14 px), un punto de 10 px del color del tipo con glow, el texto en Recursive 16 px (14 px en móvil) y, si hay `opts.actionLabel`, un botón píldora pequeño. Abajo, una barra de 2 px que se vacía durante la duración (color del tipo al 60 %) y se pausa con hover o foco.
@@ -1115,7 +1118,7 @@ Valores de partículas: `count` es la cantidad; `speed` en px/s; `life` en ms; `
 - **Portal** (`onPortal`, con `fromX`, `fromY`, `toX`, `toY`). En los dos puntos de cruce sobre el borde: onda en media elipse aplastada contra el borde (radio `1,6·s` a lo largo del borde y `0,5·s` hacia adentro, que se abre con `easeOutExpo`) del color `body`, trazo de 2 px con alpha 0,6 y glow con alpha 0,3, en 420 ms; 6 partículas `dot` por lado que se alejan del borde hacia adentro (apertura 1,6 rad, `speed` [30, 90], `life` [350, 650]); el borde se enciende (5.2). Sin sacudida.
 - **Disparo** (`onProjectileFired`). En el punto de salida: 6 `spark` en cono (dirección del disparo, apertura 0,9 rad), color `body` del tirador, `speed` [80, 180], `life` [180, 320], `drag` 0,88. **Costo visible**: en la punta de la cola del tirador (último punto de render), el segmento gastado se va en una bocanada de gas que se abre un 60 % y se apaga donde quedó en 500 ms (glow `core` de radio `0,84·s` con alpha 0,9 y glow `body` de radio `1,4·s` con alpha 0,6, al empezar), con 4 partículas chicas `body` (`speed` [10, 40], `life` [300, 500]). La cabeza del tirador retrocede `0,15·s` durante 90 ms (solo visual). Si soy el tirador: sacudida de 1,5 px durante 80 ms. **Abanico**: los dos disparos laterales llegan con `spread: true` y solo hacen el cono de chispas de salida; la bocanada de la cola, el retroceso y la sacudida salen una vez, con el disparo central, porque la ráfaga cuesta un solo segmento.
 - **Proyectil expirado** (`onProjectileExpired`, **extensión**, `expiredProjectiles`). En la última celda dentro de la arena: 7 `dot` del color del proyectil (la arena recuerda el color por id; si no lo encuentra, `#8FB2FF`), `speed` [20, 60], `life` [300, 500]; anillo de `0,3·s` a `1·s` en 240 ms; si quedó a menos de `2·s` de un borde, ese borde se enciende en ese punto durante 360 ms con alpha 0,7.
-- **Consumible recogido** (`onConsumablePicked`, con `x`, `y`, `consumableType`). Anillo del color de "anillo al tomarlo" (tabla 5.9) de `0,5·s` a `2,4·s` en 420 ms, con alpha 0,8 y 1,8 px; 18 `dot`, mitad en el color de las partículas claras y mitad en el de la baliza, `speed` [40, 120], `life` [500, 900], `size` [1,2, 2,6], `drag` 0,92. Solo el escudo infla la magnetosfera del jugador (5.7). Si soy yo: `Backdrop.pulse` con el color del anillo y alpha 0,2 (el toast lo pone INTEGRADOR, con un texto por tipo).
+- **Consumible recogido** (`onConsumablePicked`, con `x`, `y`, `consumableType`). Anillo del color de "anillo al tomarlo" (tabla 5.9) de `0,5·s` a `2,4·s` en 420 ms, con alpha 0,8 y 1,8 px; 18 `dot`, mitad en el color de las partículas claras y mitad en el de la baliza, `speed` [40, 120], `life` [500, 900], `size` [1,2, 2,6], `drag` 0,92. Solo el escudo infla la magnetosfera del jugador (5.7). Si soy yo: `Backdrop.pulse` con el color del anillo y alpha 0,2 (sin toast: lo que hace cada poder lo explica `.powers-legend` en la sala).
 - **Inicio de la partida** (`onRoundStart`; el nombre viene de cuando había rondas). Ola: un anillo desde el centro de la arena que crece de radio 0 a 450 en 800 ms con `easeOutExpo`, `lineWidth` de 40 a 2, `#5ED8C4` con alpha 0,25 en `'lighter'`, con una línea `#F6F3EE` de 2 px encima (alpha 0,18). Los halos de todas las serpientes se multiplican por 1,6 y vuelven a 1 en 600 ms. Serpiente propia: tres anillos `#F6F3EE` seguidos (0, 200 y 400 ms), de `0,5·s` a `4·s` en 700 ms cada uno, con alpha 0,5, y la etiqueta "Tú" (5.6). Se descartan las colas desprendidas y estelas de la partida anterior, y se reinician la detección de apariciones, el contador y la tensión.
 - **Fin de la partida** (`onRoundEnd({ winnerId })`). Ver 5.14.
 
@@ -1206,6 +1209,8 @@ Fases del temporizador (`data-phase`, también reflejado en `#scene-arena[data-p
 | `tension` | 10 a 0 | `#EC4F5A` | Latido por segundo (escala 1 a 1,12 a 1 en 220 ms con `--bio-ease-jelly`), glow `drop-shadow` en el SVG; desde 3, la cifra queda en `scale(1.16)` |
 
 **Efectos propios**: un `.hud-shield` por tipo (`data-effect`), en orden fijo: escudo, boca grande y abanico. Cada uno aparece con el revelado de 4.20 cuando el efecto está en `effects` del jugador propio: icono de 18 px (magnetosfera, agujero negro o estrella triple), la palabra ("Escudo", "Boca grande", "Abanico"), el tiempo restante con coma decimal ("3,2 s", calculado con la hora del servidor del instante dibujado, que llega en `serverNow`: el reloj del cliente puede estar desfasado) y una barra de 40 × 3 px que se vacía. El abanico no vence (`docs/GAMEPLAY_SPEC.md`, etapa 5): aparece mientras el jugador tiene `fanShots`, muestra las ráfagas que quedan ("×3", "×2", "×1") en lugar del tiempo, y su barra baja una parte con cada ráfaga. El color sale de `--fx`: `#C7B8FF` para el escudo, `#F29BC9` para la boca grande y `#F0875F` para el abanico; borde y fondo son ese color al 40 % y al 7 %. El icono late a 1,6 Hz. Al vencer, sale con opacidad y escala 0,9 en 240 ms. Con dos o más a la vez, cada uno queda en icono y tiempo: la palabra pasa a ser solo para el lector de pantalla y la barra se oculta, así los tres entran en la columna sin pisar el temporizador.
+
+**Frenesí**: `.hud-frenzy`, primero en `.hud-status`, mientras `gameState.frenzy` y la partida en juego (`HUD.update` recibe `frenzy`; se apaga al terminar y con `HUD.reset`). Píldora como la del espectador pero en `--bio-lime` (el dorado del pulso del fondo; borde al 40 %, fondo al 7 %), con el icono del planeta con luna (`#i-plankton`) y "Frenesí". Entra con el revelado de 4.20. No es un `.hud-shield` (no esconde el largo propio), pero ocupa lo mismo que un efecto: con él a la vista, un solo efecto ya queda en icono y tiempo, y con dos efectos o más el frenesí también queda en su icono (la palabra sigue para el lector de pantalla). Sin eso, en 1024 px los chips pisaban el temporizador. En la columna del celular horizontal va apilado (icono arriba, palabra en 12 px), porque la columna deja 56 px. Reemplaza al toast que tapaba la arena.
 
 **Espectador**: `.hud-spectator`, píldora con borde violeta, icono de ojo y "Espectador".
 
@@ -1329,7 +1334,7 @@ Vista previa del link (`og:*` y `twitter:card` en `index.html`): la imagen es `p
 | `#toggleConfigButton` | Configuración (anfitrión) / Ver configuración (invitados) |
 | Leyenda de `#difficultyPicker` | Nivel |
 | Opciones de nivel (nombre y pista) | Fácil: Más lenta y con más comida / Medio: Equilibrado / Difícil: Más rápida, con disparos veloces |
-| `.config-info` | El escudo de inmunidad bloquea un disparo y se gasta. |
+| `.powers-legend` | **Escudo**: bloquea un disparo y se gasta. / **Boca grande**: comes desde más lejos. / **Abanico**: tus próximos 3 disparos salen de a tres. |
 | `.controls-hint` `player` | Muévete con Flechas / WASD (dos a la vez, en diagonal) o con un mando. Espacio, Clic o A del mando para disparar: cada disparo cuesta un segmento. M silencia el sonido. |
 | `.controls-hint` `spectator` | Estás viendo la partida en vivo. |
 | `.controls-hint` `touch` | La partida se juega con el teléfono en horizontal. Apoya el pulgar en cualquier parte de la pantalla y arrástralo hacia donde quieras ir; el botón de la derecha dispara: cada disparo cuesta un segmento. |
@@ -1369,7 +1374,7 @@ El orden del ranking descripto en la nota es el que aplica hoy `SnakeGame.js:174
 
 ### 8.5 Toasts
 
-Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el cambio ya lo comunica la escena o un overlay.
+Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el cambio ya lo comunica la escena, un overlay, la arena o el HUD. Durante la partida la arena no lleva avisos (4.19): solo salen los urgentes (conexión, errores) y los que causa el propio jugador (quedar fuera, mando, sonido).
 
 | Disparador | Texto | Tipo |
 |---|---|---|
@@ -1378,16 +1383,16 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `gameError` | Traducción de 8.6 | error |
 | `roomCreated` | Sala {código} creada. Comparte el código para invitar. | success |
 | `roomJoined` | Entraste a la sala {código} | success |
-| `newHost` (soy yo) | Ahora eres el anfitrión de la sala | info |
+| `newHost` (soy yo) | Ahora eres el anfitrión de la sala (con la partida en juego, espera a la pantalla final) | info |
 | Faltan jugadores (`updatePlayers`) | Sin toast (lo dice `#waitingSpan`) | |
 | `configUpdated` | Configuración actualizada | success |
 | `gameStart`, `countdown`, `roundEnd`, `gameEnd` | Sin toast (overlays) | |
 | `spectatingStarted` | Mirando la sala {código} | info |
-| `spectatorJoined` | {nombre} está mirando la partida | info |
-| `consumableEvents` (soy yo) | Escudo activo: bloquea un disparo / Boca grande: comes desde más lejos / Abanico: tus próximos 3 disparos salen de a tres | success, 2500 ms |
-| `gameState.frenzy` (empieza) | Frenesí: más comida hasta el final | info, 3000 ms |
+| `spectatorJoined` | Durante la partida, sin toast; al aparecer la pantalla final: {nombre} miró la partida (uno por nombre). Si la partida se corta, sale en la sala; si salgo de la sala, se descarta | info |
+| `consumableEvents` (soy yo) | Sin toast (anillo, sonido `poder` y chip del HUD; qué hace cada poder lo explica `.powers-legend` en la sala) | |
+| `gameState.frenzy` (empieza) | Sin toast (chip "Frenesí" del HUD, sección 6) | |
 | `hitEvents` con `eliminated` (soy yo) | Quedaste fuera: sigues mirando hasta el final | info, 3500 ms |
-| `hitEvents` con `eliminated` (otra) | {atacante} dejó fuera a {víctima} / {víctima} quedó fuera (con su propio disparo) | info, 2500 ms |
+| `hitEvents` con `eliminated` (otra) | Sin toast (explosión en la arena y fila apagada del marcador) | |
 | Eliminación que termina la partida | Sin toast (lo cuenta el final) | |
 | `gamepadconnected` | Mando conectado: stick o cruceta para moverte, A o gatillo derecho para disparar | info, 3500 ms |
 | `gamepaddisconnected` | Mando desconectado | info, 2500 ms |
@@ -1396,7 +1401,7 @@ Reemplazo de cada `addCanvasNotification` actual. "Sin toast" significa que el c
 | `profileLoaded` | Sin toast (lo dice la intro o la escena) | |
 | `backToMenuSuccess` | Sin toast | |
 | `invitationSent` | Invitación enviada a {nombre} | success |
-| `invitationReceived` | {nombre} te invita a la sala {código} | invitation, acción "Unirse" |
+| `invitationReceived` | {nombre} te invita a la sala {código} (estando en una sala, sin acción; si llega con la partida en juego, desde la cuenta regresiva, espera a la pantalla final) | invitation, acción "Unirse" |
 | Invitar durante una partida | No puedes invitar durante una partida | error |
 | Guardar sin ser anfitrión | Solo el anfitrión puede cambiar la configuración | error |
 | Mínimo mayor que máximo | El mínimo de jugadores no puede superar al máximo | error |

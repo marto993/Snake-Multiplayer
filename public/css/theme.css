@@ -169,7 +169,7 @@ strong, b { font-weight: 600; }
 /* Cortes de línea: títulos parejos y párrafos sin una palabra sola en la última línea.
    Solo en estos elementos (no en *: tiene costo) y sin balance en cajas visibles. */
 .panel-title, .scene-title, .modal-title, .rotate-hint-title { text-wrap: balance; }
-.field-help, .config-info, .controls-hint > p, .final-message, .final-hint, .rotate-hint-text { text-wrap: pretty; }
+.field-help, .controls-hint > p, .final-message, .final-hint, .rotate-hint-text { text-wrap: pretty; }
 
 ::selection { background: rgba(94, 216, 196, 0.28); color: var(--bio-pearl); }
 
@@ -1716,14 +1716,6 @@ kbd {
   box-shadow: 0 0 0 6px rgba(94, 216, 196, 0.18);
 }
 .difficulty-option:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
-.config-info {
-  margin: 14px 0 16px;
-  padding-inline-start: 12px;
-  border-inline-start: 2px solid rgba(199, 184, 255, 0.4);
-  font-size: var(--bio-fs-14);
-  line-height: 20px;
-  color: var(--bio-ink-2);
-}
 
 /* Ayuda de controles: tres variantes */
 .controls-hint {
@@ -1739,6 +1731,13 @@ kbd {
 .controls-hint[data-variant="touch"] > [data-hint="touch"] { display: block; }
 .controls-hint[data-variant="spectator"] > [data-hint="spectator"] { color: var(--bio-invite); }
 .controls-hint kbd { margin: 0 1px; }
+/* Poderes: qué hace cada uno, con el icono y el color de su chip del HUD (spec 6) */
+.powers-legend { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; font-size: var(--bio-fs-14); line-height: 20px; color: var(--bio-ink-2); max-width: 64ch; }
+.powers-legend li { --fx: var(--bio-shield); display: flex; align-items: flex-start; gap: 10px; }
+.powers-legend li[data-effect="bigMouth"] { --fx: #F29BC9; }
+.powers-legend li[data-effect="fan"] { --fx: #F0875F; }
+.powers-legend svg { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; color: var(--fx); }
+.powers-legend b { font-weight: 600; color: var(--fx); }
 
 /* En partida, el panel de sala se reduce a banner, código y controles */
 #scene-arena[data-mode="game"] .players-block,
@@ -1866,11 +1865,17 @@ kbd {
 }
 /* Con dos o más efectos a la vez, cada indicador queda en icono y tiempo, así entran los tres en
    la columna del estado; la etiqueta sigue para el lector de pantalla */
-.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield { gap: 6px; padding: 0 10px 0 8px; }
-.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-bar { display: none; }
-.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-label {
+/* El chip del frenesí ocupa lo mismo que un efecto: con él, un solo efecto ya se compacta, y con él y
+   dos efectos o más, el frenesí queda en su icono (en 1024 px los chips pisaban el reloj) */
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield,
+.hud-status:has(.hud-frenzy:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield { gap: 6px; padding: 0 10px 0 8px; }
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-bar,
+.hud-status:has(.hud-frenzy:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-bar { display: none; }
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) :is(.hud-shield-label, .hud-frenzy-label),
+.hud-status:has(.hud-frenzy:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-shield-label {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+.hud-status:has(.hud-shield:not(.hidden) ~ .hud-shield:not(.hidden)) .hud-frenzy { padding: 0 8px; }
 .hud-spectator {
   display: inline-flex;
   align-items: center;
@@ -1886,6 +1891,23 @@ kbd {
   white-space: nowrap;
 }
 .hud-spectator svg { width: 18px; height: 18px; }
+/* Frenesí: en dorado mientras dura (el mismo color del pulso del fondo); no es un .hud-shield, así no
+   compacta los efectos ni esconde el largo propio */
+.hud-frenzy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--bio-radius-pill);
+  border: 1px solid color-mix(in srgb, var(--bio-lime) 40%, transparent);
+  background: color-mix(in srgb, var(--bio-lime) 7%, transparent);
+  color: var(--bio-lime);
+  font-size: var(--bio-fs-14);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hud-frenzy svg { width: 18px; height: 18px; }
 /* largo propio: solo en la barra compacta (≤ 1023 px); el escudo lo reemplaza mientras dura */
 .hud-mine, .hud-self { display: none; align-items: center; gap: 8px; }
 /* Botón de sonido del HUD: abre la barra (en .hud-goal), del alto de los indicadores. A la derecha
@@ -2332,6 +2354,11 @@ body[data-scene="final"] #toasts { top: 20px; }
 .toast:focus-within .toast-progress,
 .toast.is-paused .toast-progress { animation-play-state: paused; }
 @keyframes bio-toast-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* En partida: uno a la vez (scenes.js), compacto y sin eventos de puntero, así un pulgar que cae
+   encima mueve el joystick igual. En celular horizontal va centrado arriba (fin de la sección 18). */
+body[data-scene="game"] .toast { pointer-events: none; gap: 10px; padding: 8px 12px; }
+body[data-scene="game"] .toast-text { font-size: var(--bio-fs-14); line-height: 20px; }
+body[data-scene="game"] .toast-dot { margin-top: 5px; }
 
 /* --------------------------------------------------------------------------
    15. Pie
@@ -2481,7 +2508,7 @@ body[data-scene="final"] #toasts { top: 20px; }
   .hud-status:has(.hud-shield:not(.hidden)) .hud-mine,
   .hud-status:has(.hud-spectator:not(.hidden)) .hud-mine,
   .hud-status:has(.hud-shield:not(.hidden)) .hud-self { display: none; }
-  .hud-shield { height: 28px; padding: 0 10px 0 8px; gap: 6px; }
+  .hud-shield, .hud-frenzy { height: 28px; padding: 0 10px 0 8px; gap: 6px; }
   .hud-shield-bar { display: none; }
 
   /* marcador como fila horizontal de chips */
@@ -2859,8 +2886,22 @@ html { scroll-padding-top: calc(var(--bio-topbar-h) + 12px); }
      quedan para el lector de pantalla y se ven el ícono y el tiempo, o el punto de color y el largo */
   #scene-arena[data-mode="game"] .hud-status { flex-direction: column; justify-self: center; gap: 6px; }
   #scene-arena[data-mode="game"] .hud-shield { flex-direction: column; height: auto; max-width: 100%; padding: 4px 6px; gap: 2px; border-radius: 14px; }
+  /* el frenesí, apilado y en 12 px: la columna deja 56 px y en fila medía 95 */
+  #scene-arena[data-mode="game"] .hud-frenzy { flex-direction: column; height: auto; max-width: 100%; padding: 4px; gap: 2px; border-radius: 14px; font-size: var(--bio-fs-12); line-height: 16px; }
   #scene-arena[data-mode="game"] :is(.hud-shield-label, .hud-row.is-immune .hud-name) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* Celular horizontal en partida: el único aviso va centrado arriba, del ancho de su texto. A la
+   derecha pisaba el marcador y la arena; en el iPhone SE iba a todo el ancho. */
+@media (orientation: landscape) and (height <= 560px) {
+  body[data-scene="game"] #toasts {
+    top: 8px;
+    left: 50%;
+    right: auto;
+    width: max-content;
+    max-width: min(420px, 60cqi);
+    transform: translateX(-50%);
   }
 }
 /* En partida la página no rebota ni recarga al arrastrar */

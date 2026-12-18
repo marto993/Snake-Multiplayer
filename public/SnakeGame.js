@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const noop = function () {};
   const Scenes = window.Scenes || { go: noop, current: function () { return null; }, onEnter: function () { return noop; }, playIntro: function () { return Promise.resolve({}); } };
   const Overlays = window.Overlays || { countdown: noop, roundStart: noop, roundEnd: noop, closeRoundEnd: noop, final: noop, hideAll: noop, open: noop, close: noop };
-  const Toasts = window.Toasts || { show: noop };
+  const Toasts = window.Toasts || { show: noop, clear: noop };
   const HUD = window.HUD || { update: noop, show: noop, hide: noop, reset: noop };
   const Backdrop = window.Backdrop || { setMood: noop, pulse: noop };
   const Arena = window.Arena || null;
@@ -166,6 +166,10 @@ document.addEventListener('DOMContentLoaded', function () {
   let finalTimer = 0;           // espera entre gameEnd y la pantalla final
   let tensionOn = false;        // últimos 10 segundos
   let frenzyOn = false;         // ya se avisó el frenesí de esta partida
+  // Avisos que no son urgentes ni los causó el jugador y llegan con la partida en juego (alguien empezó a
+  // mirar, una invitación, ser el anfitrión nuevo): esperan a la pantalla final para no tapar la arena.
+  // Texto → tipo, así el mismo aviso sale una sola vez.
+  const laterToasts = new Map();
   let lastPulseSecond = -1;
   let keyboardSeen = false;
   let previewList = [];         // criaturas de la sala para Arena.renderIdle
@@ -242,6 +246,14 @@ document.addEventListener('DOMContentLoaded', function () {
     ui(function () { Toasts.show(String(message).trim(), type || 'info', duration, opts); });
   }
   const addCanvasNotification = toast; // alias de compatibilidad con el nombre anterior
+
+  // Partida en juego, desde la cuenta regresiva: la arena no lleva avisos que puedan esperar
+  function matchLive() { return roundLive || countdownActive; }
+  function toastAfterMatch(message, type) { laterToasts.set(String(message), type); }
+  function flushLaterToasts() {
+    laterToasts.forEach(function (type, message) { toast(message, type); });
+    laterToasts.clear();
+  }
 
   function markInvalid(input) {
     if (!input) return;
@@ -503,7 +515,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Desde una sala no se puede saltar a otra (el servidor no la abandona): solo se avisa.
     if (currentRoomId) {
-      toast(message, 'invitation');
+      if (matchLive()) toastAfterMatch(message, 'invitation');
+      else toast(message, 'invitation');
       return;
     }
     if (roomIdInput) roomIdInput.value = String(roomId).toUpperCase();
@@ -565,46 +578,20 @@ document.addEventListener('DOMContentLoaded', function () {
     if (timeline) timeline.clear();
   }
 
-  // Aviso al tomar cada consumible (solo a quien lo toma)
-  const PICKUP_TOASTS = {
-    immunity: 'Escudo activo: bloquea un disparo',
-    bigMouth: 'Boca grande: comes desde más lejos',
-    fan: 'Abanico: tus próximos {n} disparos salen de a tres'
-  };
-
-  function snakeName(id) {
-    for (let i = 0; i < snakes.length; i++) if (snakes[i].id === id) return snakes[i].name;
-    return '';
-  }
-
-  // Aviso de una eliminación: a la víctima, que sigue mirando; al resto, quién dejó fuera a quién
-  function eliminationToast(event) {
-    if (event.targetId === socket.id && !isSpectating) {
-      toast('Quedaste fuera: sigues mirando hasta el final', 'info', 3500);
-      return;
-    }
-    const victim = snakeName(event.targetId);
-    const attacker = event.attackerId === event.targetId ? '' : snakeName(event.attackerId);
-    if (!victim) return;
-    toast(attacker ? attacker + ' dejó fuera a ' + victim : victim + ' quedó fuera', 'info', 2500);
-  }
-
   function dispatchTimelineFrame(frame) {
     const data = frame.payload;
     dispatchFrameEvents(data);
     // Los sonidos del frame salen con sus efectos: como mucho uno por tipo (js/audio/mix.js)
     if (SoundMix) ui(function () { SoundMix.frame(data, isSpectating ? null : socket.id, arenaW()).forEach(Sound.cue); });
-    // Si esta eliminación termina la partida, lo cuenta la pantalla final (la regla es matchOver, game/match.js)
+    // Solo se avisa la eliminación propia: las de otras las cuentan la arena y el marcador, sin tapar la
+    // arena. Si termina la partida, lo cuenta la pantalla final (la regla es matchOver, game/match.js)
     const alive = (data.players || []).filter(function (p) { return !p.gameover; });
     const ends = alive.length <= 1 || !alive.some(function (p) { return !p.bot; });
     callEach(data.hitEvents, function (event) {
       if (event.targetId === socket.id && !isSpectating) rumble(!!event.headshot || !!event.eliminated);
-      if (event.eliminated && !ends) eliminationToast(event);
-    });
-    callEach(data.consumableEvents, function (event) {
-      const shots = (roomConfig && roomConfig.consumables && roomConfig.consumables.fan && +roomConfig.consumables.fan.shots) || 3;
-      const message = PICKUP_TOASTS[event.consumableType];
-      if (message && event.playerId === socket.id && !isSpectating) toast(message.replace('{n}', shots), 'success', 2500);
+      if (event.eliminated && !ends && event.targetId === socket.id && !isSpectating) {
+        toast('Quedaste fuera: sigues mirando hasta el final', 'info', 3500);
+      }
     });
   }
 
@@ -1271,6 +1258,7 @@ document.addEventListener('DOMContentLoaded', function () {
         roundTime: roundTime(),
         players: hudPlayers(),
         playing: roundLive,
+        frenzy: !!(roundLive && gameState && gameState.frenzy),   // chip del HUD mientras dura
         spectating: isSpectating,
         serverNow: renderServerT
       });
@@ -1298,11 +1286,11 @@ document.addEventListener('DOMContentLoaded', function () {
     frenzyOn = false;
   }
 
-  // Frenesí (últimos 20 s): un aviso y un pulso lima del fondo cuando empieza
+  // Frenesí (últimos 15 s): un pulso dorado del fondo y más ritmo cuando empieza. Lo dice el chip del
+  // HUD (updateHUD), no un aviso: la arena no lleva avisos en la partida
   function checkFrenzy() {
     if (!roundLive || frenzyOn || !gameState || !gameState.frenzy) return;
     frenzyOn = true;
-    toast('Frenesí: más comida hasta el final', 'info', 3000);
     ui(function () { Backdrop.pulse('#EAC255', 0.25); });
     ui(function () { Sound.setEnergy(2); });
   }
@@ -1384,6 +1372,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     ui(function () { Scenes.go('room'); });
+    flushLaterToasts();   // sin pantalla final: los avisos que esperaban salen en la sala
     updatePlayerList();
     updateConfigPanel();
     updateOnlinePlayersList(onlinePlayers);
@@ -1446,7 +1435,8 @@ document.addEventListener('DOMContentLoaded', function () {
     roomHostName = data.hostName || '';
     if (data.hostId === socket.id && !isSpectating) {
       isHost = true;
-      toast('Ahora eres el anfitrión de la sala', 'info');
+      if (matchLive()) toastAfterMatch('Ahora eres el anfitrión de la sala', 'info');
+      else toast('Ahora eres el anfitrión de la sala', 'info');
     }
     updateRoomInfo();
     updatePlayerList();
@@ -1546,8 +1536,10 @@ document.addEventListener('DOMContentLoaded', function () {
     ui(function () { Sound.play('pulso'); });
     // Al empezar la cuenta se cierra el panel de sonido: con el foco en un deslizador, las flechas
     // moverían el volumen. El foco vuelve al botón que lo abrió, y el de la barra superior en la
-    // partida no se ve. Después se puede volver a abrir desde el HUD.
+    // partida no se ve. Después se puede volver a abrir desde el HUD. También se descartan los avisos
+    // que venían de la sala (una invitación dura 9 s): ya no aplican y taparían la arena.
     if (starting) ui(function () {
+      Toasts.clear();
       SoundPanel.close();
       const focused = document.activeElement;
       if (focused && focused.closest && focused.closest('#topbar, #soundPanel')) focused.blur();
@@ -1643,9 +1635,12 @@ document.addEventListener('DOMContentLoaded', function () {
     toast('Mirando la sala ' + data.roomId, 'info');
   });
 
+  // Quien empieza a mirar durante la partida se cuenta al final, no sobre la arena
   socket.on('spectatorJoined', function (data) {
     if (isSpectating) return; // no mostrar a otros espectadores
-    toast((data && data.spectatorName ? data.spectatorName : 'Alguien') + ' está mirando la partida', 'info');
+    const name = data && data.spectatorName ? data.spectatorName : 'Alguien';
+    if (matchLive()) { toastAfterMatch(name + ' miró la partida', 'info'); return; }
+    toast(name + ' está mirando la partida', 'info');
   });
 
   socket.on('spectatorLeft', function () {
@@ -1725,6 +1720,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!matchFinished) return; // ya arrancó otra partida
       ui(function () { Overlays.final(data, { isMe: function (id) { return !isSpectating && id === socket.id; } }); });
       syncFinalControls();
+      flushLaterToasts();
     }, FINAL_DELAY_MS);
 
     if (currentPlayerId) {
@@ -1853,6 +1849,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // Estado local al salir de una sala (vuelta al lobby, cierre de sesión o reconexión)
   function leaveRoomLocally() {
     clearTimeout(finalTimer); finalTimer = 0;
+    laterToasts.clear();   // fuera de la sala ya no aplican
     currentRoomId = null;
     isHost = false;
     isSpectating = false;

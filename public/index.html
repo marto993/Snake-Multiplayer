@@ -225,8 +225,6 @@
                                         <label class="difficulty-option"><input type="radio" name="difficulty" value="medium" checked><span class="difficulty-name">Medio</span><span class="difficulty-hint">Equilibrado</span></label>
                                         <label class="difficulty-option"><input type="radio" name="difficulty" value="hard"><span class="difficulty-name">Difícil</span><span class="difficulty-hint">Más rápida, con disparos veloces</span></label>
                                     </fieldset>
-
-                                    <p class="config-info">El escudo de inmunidad bloquea un disparo y se gasta.</p>
                                 </div>
                             </div>
 
@@ -235,6 +233,13 @@
                                 <p data-hint="spectator">Estás viendo la partida en vivo.</p>
                                 <p data-hint="touch">La partida se juega con el teléfono en horizontal. Apoya el pulgar en cualquier parte de la pantalla y arrástralo hacia donde quieras ir; el botón de la derecha dispara: cada disparo cuesta un segmento.</p>
                             </div>
+
+                            <!-- Qué hace cada poder: se explica acá, antes de jugar, y no con un aviso sobre la arena al tomarlo -->
+                            <ul class="powers-legend" aria-label="Poderes">
+                                <li data-effect="immunity"><svg class="icon" aria-hidden="true"><use href="#i-medusa"/></svg><span><b>Escudo</b>: bloquea un disparo y se gasta.</span></li>
+                                <li data-effect="bigMouth"><svg class="icon" aria-hidden="true"><use href="#i-anemona"/></svg><span><b>Boca grande</b>: comes desde más lejos.</span></li>
+                                <li data-effect="fan"><svg class="icon" aria-hidden="true"><use href="#i-estrella"/></svg><span><b>Abanico</b>: tus próximos 3 disparos salen de a tres.</span></li>
+                            </ul>
                         </div>
                     </div>
                 </aside>
