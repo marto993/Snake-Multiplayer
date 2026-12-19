@@ -113,6 +113,23 @@ function broadcastOnlinePlayersList() {
   });
 }
 
+// El ranking, armado para el perfil de cada socket (lib/stats.js: sin ids de otros perfiles). Nadie lo
+// pide: llega solo al cargar el perfil y cuando una partida que cuenta lo cambia. Un socket sin perfil
+// (alguien en el login) no recibe nada. Son consultas sincrónicas: van fuera de gameLogicLoop.
+function sendLeaderboard(socketId) {
+  const userData = connectedUsers.get(socketId);
+  if (!userData) return;
+  try {
+    io.to(socketId).emit('leaderboard', statsDb.getLeaderboard({ playerId: userData.playerId }));
+  } catch (error) {
+    console.error('Error getting leaderboard:', error);
+  }
+}
+
+function broadcastLeaderboard() {
+  for (const socketId of connectedUsers.keys()) sendLeaderboard(socketId);
+}
+
 function generateRoomId() {
   let roomId;
   do {
@@ -752,9 +769,11 @@ async function endMatch(room, ending = 'time') {
     finalScore: lengthById.get(player.id) || 0,
     won: winners.includes(player.id)
   }));
+  let saved = false;
   try {
     const missing = statsDb.recordMatch(results);
     if (missing.length) console.error('Player not found when saving stats:', missing);
+    saved = results.length > 0;
   } catch (error) {
     console.error('Error updating player stats:', error);
   }
@@ -766,6 +785,8 @@ async function endMatch(room, ending = 'time') {
     { playing: false, round: room.gameState.round },
     room.config, { host: room.host, roomId: room.id });
   broadcastOnlinePlayersList();
+  // La partida contó: el ranking cambió para todos, también para quien espera en Salas
+  if (saved) broadcastLeaderboard();
 }
 
 function startGame(room) {
@@ -1514,6 +1535,7 @@ io.on('connection', (socket) => {
       });
       
       socket.emit('profileLoaded', playerProfile);
+      sendLeaderboard(socket.id);
       
       // NUEVO: Enviar lista de jugadores en línea actualizadas
       broadcastOnlinePlayersList();
@@ -1679,15 +1701,6 @@ io.on('connection', (socket) => {
     
     socket.leave(roomId);
   }
-
-  socket.on('getLeaderboard', () => {
-    try {
-      const leaderboard = statsDb.getLeaderboard();
-      socket.emit('leaderboard', leaderboard);
-    } catch (error) {
-      console.error('Error getting leaderboard:', error);
-    }
-  });
 
   socket.on('backToMenu', () => {
     if (currentRoom) {
