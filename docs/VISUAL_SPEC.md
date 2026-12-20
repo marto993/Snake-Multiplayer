@@ -208,7 +208,7 @@ Las formas son orgánicas, como las criaturas: los paneles principales usan radi
 | `--bio-radius-sm` | `8px` | Pips, chips chicos, badges |
 | `--bio-radius-md` | `14px` | Inputs, selects, filas de lista |
 | `--bio-radius-lg` | `22px` | Tarjetas secundarias, popover de perfil |
-| `--bio-radius-membrane` | `28px 22px 30px 20px / 24px 30px 20px 28px` | Paneles principales: tarjeta de login, `#roomSelection`, `#gameInterface`, final, modal |
+| `--bio-radius-membrane` | `28px 22px 30px 20px / 24px 30px 20px 28px` | Paneles principales: tarjeta de login, `#roomSelection`, `#rankingPanel`, `#gameInterface`, final |
 | `--bio-radius-toast` | `18px 22px 18px 22px` | Toasts |
 | `--bio-radius-pill` | `999px` | Botones, chip de perfil |
 | `--bio-radius-arena` | `12px` | Marco de la arena (máximo: más radio tapa celdas de las esquinas) |
@@ -231,7 +231,6 @@ Valores relativos a `body`, salvo los marcados como locales a `.arena-stage` (qu
 | `--bio-z-overlay` | 40 | `#overlay-countdown`, `#overlay-round` (locales a `.arena-stage`) |
 | `--bio-z-roundend` | 50 | `#gameOverScreen` (local a `.arena-stage`) |
 | `--bio-z-final` | 60 | `#finalScreen` |
-| `--bio-z-modal` | 70 | `#leaderboardModal` |
 | `--bio-z-toast` | 80 | `#toasts` |
 
 ### 2.9 Bloque de variables
@@ -285,7 +284,7 @@ Este bloque es la base de `theme.css`. Las curvas y duraciones se explican en la
   --bio-dur-mood:1200ms; --bio-dur-breath:3600ms; --bio-dur-breath-slow:6400ms; --bio-stagger:60ms;
   /* capas */
   --bio-z-backdrop:0; --bio-z-scene:10; --bio-z-hud:20; --bio-z-footer:25; --bio-z-chrome:30;
-  --bio-z-overlay:40; --bio-z-roundend:50; --bio-z-final:60; --bio-z-modal:70; --bio-z-toast:80;
+  --bio-z-overlay:40; --bio-z-roundend:50; --bio-z-final:60; --bio-z-toast:80;
   /* arena */
   --arena-size: calc(100vw - 2 * var(--bio-gutter));
 }
@@ -330,7 +329,7 @@ const smoothstep    = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) /
 | `--bio-dur-hover` | 180 | Hover y foco |
 | `--bio-dur-quick` | 240 | Salidas chicas, colapso de toasts |
 | `--bio-dur-base` | 360 | Entrada de toasts, revelado de elementos `.hidden` |
-| `--bio-dur-panel` | 520 | HUD, paneles, modal |
+| `--bio-dur-panel` | 520 | HUD, paneles |
 | `--bio-dur-scene-out` | 420 | Salida de escena |
 | `--bio-dur-scene-in` | 720 | Entrada de escena |
 | `--bio-dur-mood` | 1200 | Cambio de ambiente del fondo vivo |
@@ -518,7 +517,7 @@ body[data-scene]
 │     ├─ button.profile-chip[aria-expanded]
 │     └─ div.profile-popover
 │        ├─ div#profileInfo
-│        └─ div.profile-actions > #leaderboardButton, #resetProfileButton
+│        └─ div.profile-actions > #resetProfileButton
 ├─ main#scenes
 │  ├─ section#scene-intro.scene
 │  │  ├─ h1.intro-title  svg.logo-s + "s" transparente + "nake" + svg.logo-shot
@@ -528,13 +527,18 @@ body[data-scene]
 │  │  └─ div.login-card
 │  │     ├─ span.login-wordmark[data-wordmark-target]  svg.logo-s + "s" + "nake" + svg.logo-shot
 │  │     └─ div#loginView > label[for=username], input#username, p.field-help,
-│  │                        #joinButton, #loginLeaderboardButton
+│  │                        #joinButton
 │  ├─ section#scene-lobby.scene
-│  │  └─ div#roomSelection.lobby-card
-│  │     ├─ h2 "Salas"
-│  │     ├─ #createRoomButton
-│  │     ├─ div.join-by-code > label[for=roomId], input#roomId, #joinRoomButton
-│  │     └─ div.rooms > h3, #refreshRoomsButton, ul#roomsList
+│  │  └─ div.lobby-wrap
+│  │     ├─ div#roomSelection.lobby-card
+│  │     │  ├─ h2 "Salas"
+│  │     │  ├─ #createRoomButton
+│  │     │  ├─ div.join-by-code > label[for=roomId], input#roomId, #joinRoomButton
+│  │     │  └─ div.rooms > h3, #refreshRoomsButton, ul#roomsList
+│  │     └─ aside#rankingPanel.ranking-panel     (después de Salas en el DOM; ver 4.8 y 4.18)
+│  │        ├─ header.ranking-head > h2#rankingTitle, p#rankingSub
+│  │        ├─ div#rankingBody                   (filas: 4.21)
+│  │        └─ p.ranking-note
 │  └─ section#scene-arena.scene[data-mode="room"]
 │     └─ div.arena-layout
 │        ├─ aside.arena-side > div#gameInterface
@@ -558,8 +562,6 @@ body[data-scene]
 ├─ button#dockToggle > span "En línea", span#dockCount                 (extensión)
 ├─ div#finalScreen.final-screen > div.final-content > h1#finalTitle, p#finalMessage,
 │                                  section.final-scores > h2, ol#finalScoresList, #backToMenuButton
-├─ div#leaderboardModal.modal > div.modal-content > header (h2, #closeLeaderboardModal),
-│                                div.leaderboard-head, ul#leaderboardList, p.leaderboard-note
 ├─ div#toasts[role=region]
 ├─ footer#gameFooter
 └─ scripts (orden del contrato)
@@ -572,7 +574,7 @@ Notas para LAYOUT:
 - `#roomId` usa cifras MONO, interletrado 0,12em y `text-transform: uppercase` (es un dato, no una etiqueta).
 - `body` tiene `overflow-x: hidden` y fondo `--bio-abyss-900`.
 - Logo: "Snake." en Fraunces itálica 600, con la criatura como S y su disparo dorado como punto final. La criatura tiene colores fijos (cuerpo `#5ED8C4`, veta `#A8EADF` al 55 %, ojos `#F6F3EE` y `#030307` con párpado plano y línea `#2F7F76`, disparo `#EAC255`) y, como letra, va inclinada 10° como la itálica. Son dos símbolos del sprite de iconos, `#logo-snake-s` (la criatura, sin disparo) y `#logo-snake-shot` (el disparo); los genera `tools/brand/logo.js` y una prueba exige que el sprite coincida, así que no se editan a mano. Cada wordmark es `<svg class="logo-s" aria-hidden="true" focusable="false"><use href="#logo-snake-s"/></svg><span class="logo-s-text">s</span>nake<svg class="logo-shot" aria-hidden="true" focusable="false"><use href="#logo-snake-shot"/></svg>`: la criatura mide 0,75em de alto (la altura de una mayúscula) y apoya en la línea de base; la "s" real queda debajo de ella, transparente, para que el lector de pantalla, la búsqueda y el copiar den "snake"; el disparo mide 0,11em y se apoya en la base como un punto. El conjunto no se parte en dos líneas. El resplandor va en CSS (`drop-shadow` verde azulado en la criatura, dorado en el disparo), no en el SVG: un filtro SVG dejaba ver el borde de su región junto al disparo. El favicon es la criatura derecha con su disparo delante, sobre una baldosa `#07070D` de esquinas redondeadas al 22 % (`public/favicon.svg`, con `favicon-32.png` y `apple-touch-icon.png` de respaldo).
-- Iconos: SVG en línea, trazo de 1,75 px, extremos redondeados, `currentColor`, retícula de 20 px. Se necesitan: magnetosfera (escudo, símbolo `#i-medusa`), agujero negro (boca grande, `#i-anemona`), estrella triple (abanico, `#i-estrella`), planeta (comida, `#i-plankton`), ojo (espectador), actualizar, cerrar, chevron, corazón (pie), y los tres logos del pie que ya existen. Sin emojis en ningún lugar.
+- Iconos: SVG en línea, trazo de 1,75 px, extremos redondeados, `currentColor`, retícula de 20 px. Se necesitan: magnetosfera (escudo, símbolo `#i-medusa`), agujero negro (boca grande, `#i-anemona`), estrella triple (abanico, `#i-estrella`), planeta (comida, `#i-plankton`), destello de cuatro puntas (estrella del ranking, `#i-star4`, el único relleno y sin trazo), ojo (espectador), actualizar, cerrar, chevron, corazón (pie), y los tres logos del pie que ya existen. Sin emojis en ningún lugar.
 
 ### 4.6 Intro
 
@@ -602,29 +604,38 @@ Propósito: pedir un nombre y nada más. Layout desktop y móvil: columna centra
 - `.login-card`: membrana (`--bio-panel`, borde 1 px `--bio-panel-border`, `--bio-radius-membrane`, padding 32 px; 24 px en móvil).
 - `label[for=username]` Recursive 600 16 px; `#username` de 52 px de alto, 18 px; `p.field-help` 14 px `--bio-ink-3` debajo.
 - `#joinButton`: botón principal lima de ancho completo, 52 px de alto, respira. Mientras se espera `profileLoaded` muestra "Entrando…" y queda deshabilitado (INTEGRADOR).
-- `#loginLeaderboardButton`: botón silencioso (texto `--bio-ink-2`, subrayado en hover), centrado debajo.
 - Enter dentro de `#username` dispara `#joinButton` (INTEGRADOR).
 
-Entrada: transición estándar (4.3) con `[data-stagger]` en wordmark, tarjeta y botón secundario.
+Entrada: transición estándar (4.3) con `[data-stagger]` en wordmark y tarjeta.
 
 ### 4.8 Lobby
 
-Propósito: crear una sala o entrar a una. Layout desktop (1024 px o más): `#roomSelection` como membrana de hasta 640 px de ancho, centrada en el espacio libre a la izquierda del dock.
+Propósito: crear una sala o entrar a una, con el ranking global a la vista. Desde 1280 px la escena tiene el esqueleto de la sala: el ranking a la izquierda, `#roomSelection` (membrana de hasta 640 px) en el centro y el dock a la derecha.
 
 ```
-┌ #topbar ─ snake ───────────────────────────────────────── [chip de perfil] ┐
-│                                                                            │
-│      ┌ #roomSelection ──────────────────────────────┐   ┌ #dock ────────┐  │
-│      │ Salas                                        │   │ En línea      │  │
-│      │ [        Crear sala        ]  (principal)    │   │ · Ana  Invitar│  │
-│      │ Código de sala  [ ABC123 ] [Unirse]          │   │ · Leo  Invitar│  │
-│      │ Salas abiertas                  [Actualizar] │   │               │  │
-│      │ ┌ room-item ──────────────────────────────┐  │   │               │  │
-│      │ │ K3J9QZ  Anfitrión: Ana  ●●●○○○○○  Unirse│  │   │               │  │
-│      │ └─────────────────────────────────────────┘  │   └───────────────┘  │
-│      └──────────────────────────────────────────────┘                      │
-└ #gameFooter ───────────────────────────────────────────────────────────────┘
+┌ #topbar ─ snake ────────────────────────────────────────────── [chip de perfil] ┐
+│                                                                                 │
+│ ┌ #rankingPanel ──────┐  ┌ #roomSelection ───────────────────┐  ┌ #dock ──────┐ │
+│ │ Ranking             │  │ Salas                             │  │ En línea    │ │
+│ │ 1 * Vale       86 % │  │ [        Crear sala        ]      │  │ · Ana       │ │
+│ │ 2 * Nico       84 % │  │ Código de sala [ ABC123 ] [Unirse]│  │ · Leo       │ │
+│ │ 3 * marto Tú   82 % │  │ Salas abiertas        [Actualizar]│  │             │ │
+│ │ Por clasificar      │  │ ┌ room-item ───────────────────┐  │  │             │ │
+│ │   · Tomi ●●●●○ 4/5  │  │ │ K3J9QZ  Ana  ●●●○○○○○ Unirse │  │  └─────────────┘ │
+│ └─────────────────────┘  │ └──────────────────────────────┘  │                  │
+│                          └───────────────────────────────────┘                  │
+└ #gameFooter ────────────────────────────────────────────────────────────────────┘
 ```
+
+`.lobby-wrap` contiene las dos piezas. En el DOM va primero `#roomSelection` y después `#rankingPanel`, para que el orden de lectura y el del teléfono empiecen por crear o elegir sala; desde 1024 px la grilla (`var(--bio-side-w) minmax(0, 1fr)`, separación `--bio-col-gap`) pone el ranking en la primera columna.
+
+| Ancho | Disposición |
+|---|---|
+| Desde 1280 px | Ranking de `--bio-side-w` (300 px), Salas centrada en la columna del medio y el dock a la derecha |
+| 1024 a 1279 px | Ranking de `--bio-side-w` (260 px) y Salas; el dock queda detrás de `#dockToggle` |
+| Hasta 1023 px | Una columna: Salas y debajo el ranking, a lo ancho de la tarjeta (máximo 640 px), separados por 16 px |
+
+Desde 1280 px el ranking ocupa la misma caja que `#gameInterface` en la sala (mismo borde izquierdo, mismo ancho y mismo borde superior), así el panel izquierdo no cambia de lugar al entrar a una sala. Para eso `#scene-lobby` toma a la izquierda el margen que la grilla de la sala deja al centrarse, `max(var(--bio-gutter), (100% - var(--arena-size) - 2 * var(--bio-col-gap) - var(--bio-side-w) - var(--bio-dock-w)) / 2)`; la fórmula repite la de `--dock-right`, que está declarada dentro de `#dock` y la escena no puede leer. A 1920 px el ranking queda lejos de la tarjeta de Salas; se acepta. Desde 1024 px el margen inferior de la escena es de 24 px, el que el dock deja sobre el pie (el alto del ranking está en 4.18).
 
 - Título "Salas" en Fraunces 36 px.
 - `#createRoomButton`: principal, ancho completo, 56 px, respira.
@@ -633,7 +644,7 @@ Propósito: crear una sala o entrar a una. Layout desktop (1024 px o más): `#ro
 - Lista vacía: texto centrado `--bio-ink-2` 16 px.
 - La lista se actualiza sin parpadeo: INTEGRADOR pone `data-reveal` solo en las filas cuyo código no estaba en la lista anterior, así que únicamente esas entran con el revelado de 4.20. Las que desaparecen no se animan. Lo mismo vale para `#onlinePlayersList` (clave: `socketId`).
 
-Móvil (768 px o menos): una columna con margen de 16 px, la tarjeta ocupa todo el ancho, la fila de código pasa a dos filas (input de ancho completo, botón debajo) y el dock queda como hoja inferior (4.9).
+Móvil (768 px o menos): una columna con margen de 16 px, la tarjeta ocupa todo el ancho, la fila de código pasa a dos filas (input de ancho completo, botón debajo), el ranking va debajo de la tarjeta con su mismo ancho y el dock queda como hoja inferior (4.9).
 
 ### 4.9 Dock persistente y chip de perfil
 
@@ -643,7 +654,7 @@ El panel de jugadores en línea y el perfil se ven en lobby y en sala, porque in
 
 **Botón de sonido (`#soundButton` dentro de `#topbar`).** Un `button.btn-icon.sound-toggle` redondo de 44 px en la esquina, a la derecha del chip de perfil, con el borde y el fondo del chip. En el login la barra muestra solo este botón. En la partida hay otro igual de 32 px al principio de `.hud-bar` (`#soundButtonHud`, dentro de `.hud-goal`: a la derecha lo taparían los avisos), y en pantallas táctiles un botón transparente de `#touchControls` (`.touch-sound`) queda encima de él, porque la zona del joystick cubre el HUD. Los tres abren el mismo panel (`#soundPanel`, Popover API con respaldo en `public/js/ui/sound-panel.js`), ubicado por JS junto al botón que lo abrió: membrana de 292 px como el panel de perfil, título "Sonido", el interruptor "Silenciar" (`aria-pressed`, apretado se llena de `--bio-turquoise`) y dos deslizadores nativos, Efectos y Música (0 a 100 en pasos de 5, `aria-valuetext` "80 %"): lo recorrido es un trazo de `#2F7F76` a turquesa, lo que falta una línea de puntos y la perilla una estrella de 18 px con halo (22 px con puntero grueso). Con silencio, el panel pasa a gris. Se cierra con Escape, clic afuera, al cambiar de escena y al empezar la cuenta regresiva. El icono del botón va en `data-sound` (`high`, `low`, `off`): dos ondas, una, o tachado en `--bio-ink-3`; el `aria-label` dice "Sonido" o "Sonido (silenciado)". Sin Web Audio, los botones no se muestran.
 
-**Chip de perfil (`#profileView` dentro de `#topbar`).** `#topbar` es una barra fija de 64 px (56 en móvil) sin fondo propio: el logo a la izquierda (4.5: "Snake." en Fraunces itálica 600, 32 px, `--bio-pearl`; 27 px por debajo de 480 px de ancho, para que el botón del dock, que en pantallas de hasta 768 px se ubica a su derecha según `--bio-topbar-logo`, no tape el chip) y el chip a la derecha. El chip es un `button.profile-chip` en forma de píldora de 44 px de alto con un orbe de 32 px (degradado radial de `--bio-turquoise` a `--bio-deep-blue`, inicial del nombre en Fraunces 18 px `--bio-ink-on-turquoise`), el nombre en Recursive 600 16 px y, en desktop, "{n} victorias" en 14 px `--bio-ink-3`. Clic o Enter abre `.profile-popover` (membrana `--bio-radius-lg`, 300 px, anclada debajo del chip): aparece con opacidad, `translateY(-8px)` a 0 y escala 0,98 a 1 en 360 ms con `--bio-ease-out`; Escape o clic afuera lo cierra en 240 ms. Contiene `#profileInfo` (estadísticas, ver 4.21) y `.profile-actions` con `#leaderboardButton` (secundario) y `#resetProfileButton` (silencioso, texto coral suave en hover). `aria-expanded` y `aria-controls` en el chip.
+**Chip de perfil (`#profileView` dentro de `#topbar`).** `#topbar` es una barra fija de 64 px (56 en móvil) sin fondo propio: el logo a la izquierda (4.5: "Snake." en Fraunces itálica 600, 32 px, `--bio-pearl`; 27 px por debajo de 480 px de ancho, para que el botón del dock, que en pantallas de hasta 768 px se ubica a su derecha según `--bio-topbar-logo`, no tape el chip) y el chip a la derecha. El chip es un `button.profile-chip` en forma de píldora de 44 px de alto con un orbe de 32 px (degradado radial de `--bio-turquoise` a `--bio-deep-blue`, inicial del nombre en Fraunces 18 px `--bio-ink-on-turquoise`), el nombre en Recursive 600 16 px y, en desktop, "{n} victorias" en 14 px `--bio-ink-3`. Clic o Enter abre `.profile-popover` (membrana `--bio-radius-lg`, 300 px, anclada debajo del chip): aparece con opacidad, `translateY(-8px)` a 0 y escala 0,98 a 1 en 360 ms con `--bio-ease-out`; Escape o clic afuera lo cierra en 240 ms. Contiene `#profileInfo` (estadísticas, ver 4.21) y `.profile-actions` con `#resetProfileButton` (silencioso, texto coral suave en hover) como única acción. `aria-expanded` y `aria-controls` en el chip.
 
 **Dock (`#dock` con `#onlinePlayersPanel`).**
 
@@ -795,15 +806,47 @@ Con `reason` (sala cerrada): `#finalTitle` es "Sala cerrada" en `--bio-ink`, sin
 
 Salida del final a la sala o a la partida: `#finalScreen` se va con el mismo fundido y la arena queda activa. Salida a las salas (`Scenes.go('lobby')`): `#finalScreen` baja a opacidad 0 con `blur(6px)` en 420 ms con `--bio-ease-in` y luego recibe `.hidden`; `#scene-arena` pasa a `hidden` en ese mismo momento (está tapada y no necesita animación); el lobby entra con la transición estándar y el empuje del fondo hacia arriba, de vuelta hacia el planeta.
 
-### 4.18 Modal de ranking
+### 4.18 Ranking (panel de Salas)
 
-Responsables: LAYOUT (marcado), ESCENAS (`Overlays.open(el)` y `Overlays.close(el)`, **extensión**), INTEGRADOR (contenido).
+Responsables: LAYOUT (marcado fijo y estilos), `public/js/ui/ranking.js` (las filas, con `Ranking.render`), INTEGRADOR (le pasa cada mensaje `leaderboard`).
 
-`#leaderboardModal` cubre la pantalla con `rgba(3,3,7,0.72)`; `.modal-content` es una membrana de hasta 560 px y máximo 80vh con scroll interno. Apertura: fondo en 280 ms; tarjeta desde escala 0,96, `translateY(16px)` y opacidad 0 en 420 ms con `--bio-ease-out`; filas escalonadas a 40 ms (máximo 10). Cierre: tarjeta y fondo a opacidad 0 en 240 ms, luego `.hidden`. Cierran: `#closeLeaderboardModal` (botón de icono de 44 px con `aria-label="Cerrar"`), Escape y clic en el fondo. Foco atrapado dentro mientras está abierto; al cerrar vuelve al botón que lo abrió.
+`#rankingPanel` es una membrana dentro de `.lobby-wrap` (ubicación y anchos en 4.8) con el título "Ranking" (`.panel-title`), una línea con el criterio (`#rankingSub`), las filas (`#rankingBody`) y una nota al pie. Es una carta estelar: cada jugador con puesto es una estrella, más grande y más azul cuanto más arriba. Entra con la escena (`data-stagger`) y no tiene animación en reposo. Las filas no llevan caja ni hover, porque no son interactivas.
 
-`.leaderboard-head` es una fila estática con las cabeceras de columna. Las tres primeras filas usan color de rango: primero `#F7D879`, segundo `#CFCCDA`, tercero `#FFB38A` (rango y borde izquierdo de 3 px). `p.leaderboard-note` explica el orden.
+El orden, los puestos y la fila propia llegan resueltos del servidor: el evento `leaderboard` trae `{ rows, mine, minGames }`, armado para el perfil de cada socket y sin el `id` de ningún perfil (`lib/stats.js`, `getLeaderboard`). El cliente no ordena ni filtra. Clasifica quien jugó `minGames` partidas (5) o más, por efectividad; a igual efectividad, más victorias, después mejor puntaje y después nombre. Quienes jugaron menos van sin puesto, primero quien jugó más. El mensaje llega después de cada `profileLoaded` y, a todos los sockets con perfil, cuando termina una partida que cuenta (sin bots).
 
-`Overlays.open(el)` y `Overlays.close(el)` sirven para cualquier elemento con clase `.modal`: quitan o ponen `.hidden` antes o después de animar.
+**Fila de un clasificado** (`li.ranking-row`, 40 px, separada de la siguiente por una línea de 1 px `rgba(173,170,187,0.08)`). De izquierda a derecha: el puesto en MONO 600 de 12 px `--bio-ink-3`; la estrella, en una celda de 26 px; el nombre en 16 px (peso 600 en los tres primeros, 500 en el resto) con "N de M ganadas" debajo en 12 px `--bio-ink-3`; y la efectividad en MONO 700 de 18 px. El nombre se corta con puntos suspensivos y lleva el nombre completo en `title`. "N de M ganadas" también se corta si no entra: pasa con el panel de 260 px desde las 100 partidas.
+
+**Estrella.** Un destello de cuatro puntas (`#i-star4`). El lado, el color y el halo salen de `data-star`, que es el puesto hasta 10: del puesto 10 en adelante se usa la más chica. Los colores siguen la temperatura de las estrellas reales, del blanco azulado al naranja, y reemplazan a oro, plata y bronce: no hay colores de podio.
+
+| `data-star` | Lado | Color | Halo |
+|---|---|---|---|
+| 1 | 19 px | `#BFD3FF` | 6 px |
+| 2 | 17,7 px | `#DCE6FF` | 4,8 px |
+| 3 | 16,4 px | `#F6F3EE` | 3,6 px |
+| 4 | 15,1 px | `#FBF1CF` | 2,4 px |
+| 5 | 13,8 px | `#F6DC94` | 1,2 px |
+| 6 | 12,5 px | `#F3C77E` | sin halo |
+| 7 | 11,2 px | `#F5B58A` | sin halo |
+| 8 | 9,9 px | `#F0A07A` | sin halo |
+| 9 | 8,6 px | `#E48D6E` | sin halo |
+| 10 | 8 px | `#D47E66` | sin halo |
+
+El halo son dos `drop-shadow` del color de la estrella: uno con el radio de la tabla y otro con un tercio.
+
+**Fila propia** (`.is-me`, con `aria-current="true"`). Borde izquierdo de 3 px en `--bio-lime` (sombra interior), fondo en degradado de `rgba(234,194,85,0.08)` a transparente, radio de 12 px, nombre en `--bio-lime-soft` y la etiqueta "Tú" (`.ranking-me`, igual que `.hud-me-tag`). Es el tratamiento de `.player-item.current-player` en la lista de la sala. "Tú" es hermana del nombre dentro de `.ranking-line` y no se encoge: un nombre de 20 caracteres se corta y la etiqueta sigue a la vista.
+
+**Estados.** El panel cubre estos casos:
+
+- **Clasificados.** Hasta 10 filas con puesto y estrella.
+- **Por clasificar.** Si los clasificados no llenan las 10 filas, debajo del separador "Por clasificar" van quienes jugaron menos que el piso: fila de 34 px, sin puesto, con una mota gris de 4 px en lugar de la estrella, el nombre en `--bio-ink-2`, un punto de 6 px por partida del piso (encendidos en turquesa los de las partidas jugadas, como los pips de la lista de salas) y "N de 5".
+- **Fila propia sin clasificar.** Mide 42 px: resaltada, con "Tú", "Te faltan N partidas" bajo el nombre y los puntos a la derecha. Con el panel de 260 px (1024 a 1279 px) los puntos suben al renglón del nombre, porque el texto necesita el ancho entero de la fila.
+- **Fila propia fuera de la lista.** Si el perfil no entró en las 10 filas o todavía no jugó, su fila va al final (`ul.ranking-mine`), después de tres puntos tenues. Con puesto, muestra su puesto real y la estrella más chica.
+- **Sin clasificados.** En lugar de las filas con puesto va el texto de 8.2, en 14 px `--bio-ink-2`. Si hay gente por clasificar, se lista debajo igual.
+- **Cargando.** Hasta el primer mensaje, y al cerrar sesión, "Cargando ranking…".
+
+**Alto.** A 768 px de alto el panel dispone de 612 px (768 menos 88 de arriba, 24 de margen inferior y 44 del pie). Su estado más alto, 9 clasificados, 1 por clasificar y la fila propia fijada, mide 602 px, así que a 1366 × 768 y a 1024 × 768 ningún estado hace scroll, ni de la página ni del panel. Desde 1024 px el panel tiene alto máximo (`100svh` menos `--bio-arena-top`, `--bio-footer-h` y 24 px, el criterio del dock): en una ventana más baja cede `.ranking-scroll`, con scroll propio, y el título, la fila propia fijada y la nota quedan a la vista. Hasta 1023 px el panel tiene su alto natural y la página hace scroll.
+
+**Actualización.** `Ranking.render(data)` reemplaza las filas enteras y conserva la posición del scroll de la lista. Se llama con cada mensaje aunque Salas no esté a la vista, para que al volver ya esté al día. Las filas nuevas no se animan.
 
 ### 4.19 Toasts
 
@@ -829,7 +872,7 @@ El JS muestra y oculta con `.hidden` (`display: none`) varios elementos chicos: 
 @keyframes bio-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 ```
 
-La desaparición de estos elementos es inmediata: solo escenas, overlays, modal, popover, dock y toasts animan la salida.
+La desaparición de estos elementos es inmediata: solo escenas, overlays, popover, dock y toasts animan la salida.
 
 ### 4.21 Marcado generado por JavaScript
 
@@ -920,7 +963,29 @@ Estado vacío: `li.empty-room` con el texto de la sección 8.
 
 Los `dd` usan cifras MONO 21 px; los `dt`, 14 px `--bio-ink-3`.
 
-**Ranking** (INTEGRADOR) en `#leaderboardList`: `li.leaderboard-item` con `span.rank`, `span.name`, `span.wins`, `span.games`, `span.winrate`, en ese orden. Mientras carga, `li.leaderboard-item.loading`. Cifras en MONO.
+**Ranking** (`public/js/ui/ranking.js`) dentro de `#rankingBody`. `Ranking.view(data)` convierte el mensaje `leaderboard` en filas (función pura, con pruebas en `test/ranking.test.js`) y `Ranking.render(data)` las pinta:
+
+```
+div.ranking-scroll
+  ol.ranking-list                              si hay clasificados
+    li.ranking-row[data-star="1…10"][.is-me]   la propia lleva aria-current="true"
+      span.ranking-rank                        "1"
+      span.ranking-star > svg.icon > use[href="#i-star4"]
+      span.ranking-who > span.ranking-line (span.ranking-name + span.ranking-me "Tú")
+                         + span.ranking-record "19 de 22 ganadas"
+      span.ranking-pct                         "86 %"
+  p.ranking-status                             si no hay clasificados
+  p.ranking-divider "Por clasificar"           si hay por clasificar
+  ul.ranking-list.ranking-pending
+    li.ranking-row.is-pending[.is-me]
+      span.ranking-rank (vacío), span.ranking-star > i.ranking-dust
+      ajena:  span.ranking-name, span.ranking-pips > i[.is-on] × minGames, span.ranking-record "4 de 5"
+      propia: span.ranking-who (nombre + "Tú", y "Te faltan 3 partidas"), span.ranking-pips
+p.ranking-gap > i × 3                          si hay fila propia fuera de la lista
+ul.ranking-list.ranking-mine > li.ranking-row  esa fila, con el marcado que tendría en la lista
+```
+
+La estrella, los puntos de `.ranking-pips` y `p.ranking-gap` llevan `aria-hidden`: el puesto, las partidas y lo que falta ya están en texto. Sin mensaje, `#rankingBody` tiene un solo `p.ranking-status` con "Cargando ranking…".
 
 ## 5. Arte de la arena
 
@@ -1250,7 +1315,7 @@ Objetivo: 60 FPS con 8 serpientes de unos 60 segmentos más partículas, en una 
 - `devicePixelRatio` máximo 2 en la arena; el fondo vivo trabaja a media resolución (0,35 en partida).
 - El fondo vivo baja a 30 fps en partida y se detiene con `document.hidden`. La arena no se dibuja cuando su escena no está visible (lobby, login).
 - Calidad adaptativa de la arena (5.17).
-- Prohibido `backdrop-filter` en paneles persistentes (el fondo de abajo cambia cada frame y obligaría a recalcular el desenfoque). Permitido solo en `.modal` y `#finalScreen`, con un máximo de 8 px, desde 769 px y sin `pointer: coarse`.
+- Prohibido `backdrop-filter` en paneles persistentes (el fondo de abajo cambia cada frame y obligaría a recalcular el desenfoque). Permitido solo en `#finalScreen`, con un máximo de 8 px, desde 769 px y sin `pointer: coarse`.
 - `filter: blur()` solo durante transiciones, sobre contenedores de escena o piezas de overlay, y se retira al terminar.
 - INTEGRADOR no reconstruye `#playerList` en cada frame (hoy lo hace en `SnakeGame.js:1574`): en partida el marcador vivo es el HUD.
 - Animaciones DOM solo sobre `transform`, `opacity` y `filter`; nunca sobre `width`, `height`, `top` o `left`, salvo la barra de largo del marcador y el colapso de altura de los toasts.
@@ -1261,7 +1326,7 @@ Objetivo: 60 FPS con 8 serpientes de unos 60 segmentos más partículas, en una 
 - El color nunca es la única señal: patrón de estrellitas del cuerpo por jugador (5.4), etiqueta "Tú" y pulso alrededor de la cabeza propia, nombres en la arena, icono además del color para el escudo.
 - Movimiento reducido: tabla 3.6. Fotosensibilidad: máximo 3 destellos por segundo, siempre locales, alpha máximo 0,7 (0,25 con movimiento reducido).
 - `prefers-contrast: more`: paneles con alpha 0,96, `--bio-ink-3` pasa a valer `--bio-ink-2`, sin nebulosa en la arena.
-- Teclado: todo se puede operar con Tab, Enter y Escape. Foco visible (3.4). El modal atrapa el foco. Las escenas inactivas tienen `inert`.
+- Teclado: todo se puede operar con Tab, Enter y Escape. Foco visible (3.4). Las escenas inactivas tienen `inert`.
 - Lectores de pantalla: `<html lang="es">`; toasts con `role="status"` o `role="alert"`; `#overlay-round` con `aria-live="polite"` (anuncia "Gana la última en pie o la más larga, ¡Ya!"); el temporizador del HUD con `aria-label` y sin `aria-live` (sería ruido cada segundo); `#gameOverScreen` y `#finalScreen` con `role="dialog"` y `aria-labelledby`; el canvas con `aria-label="Arena de juego"`.
 - Táctil: objetivos de 44 × 44 px como mínimo; `touch-action: none` en la arena.
 - Las flechas, WASD y Espacio solo hacen `preventDefault` en partida, jugando y sin ser espectador (como hoy, `SnakeGame.js:745-769`), para no romper el scroll ni los inputs.
@@ -1288,7 +1353,6 @@ Responsables: LAYOUT (textos estáticos del HTML), INTEGRADOR (textos generados)
 | `#username` placeholder | Cómo te verán los demás |
 | `.field-help` | Entre 2 y 20 caracteres. Con el mismo nombre recuperas tu perfil. |
 | `#joinButton` / cargando | Entrar / Entrando… |
-| `#loginLeaderboardButton` | Ver ranking global |
 
 La voz del juego es la de la frase: verbos, pocas palabras y un remate que pica sin pelear ("no falles"). La frase va en minúscula, como el wordmark, y es la única excepción a la mayúscula inicial; "dispara." va en `--bio-lime` (`<span class="tagline-shot">`).
 
@@ -1300,7 +1364,6 @@ Vista previa del link (`og:*` y `twitter:card` en `index.html`): la imagen es `p
 |---|---|
 | `.profile-chip-meta` | {n} victorias (1 victoria) |
 | `dt` del perfil | Partidas / Victorias / Racha actual / Mejor puntaje |
-| `#leaderboardButton` | Ranking global |
 | `#resetProfileButton` | Cerrar sesión |
 | Título del lobby | Salas |
 | `#createRoomButton` | Crear sala |
@@ -1319,6 +1382,19 @@ Vista previa del link (`og:*` y `twitter:card` en `index.html`): la imagen es `p
 | Dock vacío / cargando | No hay nadie más en línea / Buscando jugadores… |
 | Estados | Disponible / En partida |
 | `.invite-button` / tras invitar | Invitar / Enviada |
+| Título del ranking | Ranking |
+| `#rankingSub` | Por efectividad, desde 5 partidas |
+| `.ranking-record` de un clasificado | {n} de {m} ganadas |
+| `.ranking-pct` | {p} % |
+| `.ranking-divider` | Por clasificar |
+| `.ranking-record` por clasificar | {n} de 5 |
+| Fila propia sin clasificar | Te faltan {n} partidas (Te falta 1 partida) |
+| `.ranking-me` | Tú |
+| Ranking sin clasificados | Todavía nadie jugó 5 partidas. La primera estrella puede ser la tuya. |
+| Ranking cargando | Cargando ranking… |
+| `.ranking-note` | Las partidas con bots no cuentan. |
+
+El 5 de los textos del ranking es `minGames`, que el servidor manda en cada mensaje `leaderboard`: el cliente no lo repite como literal.
 
 ### 8.3 Sala
 
@@ -1340,7 +1416,7 @@ Vista previa del link (`og:*` y `twitter:card` en `index.html`): la imagen es `p
 | `.controls-hint` `touch` | La partida se juega con el teléfono en horizontal. Apoya el pulgar en cualquier parte de la pantalla y arrástralo hacia donde quieras ir; el botón de la derecha dispara: cada disparo cuesta un segmento. |
 | `#spectatorBanner` | Modo espectador |
 
-### 8.4 Partida, overlays y ranking
+### 8.4 Partida y overlays
 
 | Elemento | Texto |
 |---|---|
@@ -1361,16 +1437,8 @@ Vista previa del link (`og:*` y `twitter:card` en `index.html`): la imagen es `p
 | `#backToRoomButton` | Volver a la sala |
 | `#backToMenuButton` | Salir a las salas (espectador: Volver a las salas) |
 | `#leaveRoomButton` | Salir de la sala |
-| Título del modal | Ranking global |
-| `.leaderboard-head` | Jugador / Victorias / Partidas / Efectividad |
-| `.winrate` | {p} % |
-| Ranking cargando / vacío | Cargando ranking… / Todavía no hay partidas registradas. |
-| `.leaderboard-note` | Primero quienes jugaron 3 partidas o más, ordenados por porcentaje de victorias. |
-| `#closeLeaderboardModal` (`aria-label`) | Cerrar |
 | Pie | Hecho con [icono de corazón] por El Marto |
 | Textos flotantes en la arena | +{n} / -{n} (con U+2212) / cabeza / Fuera / Bloqueado |
-
-El orden del ranking descripto en la nota es el que aplica hoy `SnakeGame.js:1747-1776`.
 
 ### 8.5 Toasts
 
@@ -1476,15 +1544,15 @@ Al terminar, el servidor (`endMatch`) emite `gameEnd` y enseguida vuelve la sala
 - `gameEnd`: `Overlays.final(data, { colorsByName })`. `colorsByName` sale de `snakes` (los nombres son únicos dentro de una sala, `index.js:1087`) porque `finalScores` y `winner` no traen color ni id.
 - `spectatingStarted`: como `gameStart` pero sin `onRoundStart` ni `roundStart`.
 - `#backToMenuButton`: `Overlays.hideAll()` y `Scenes.go('lobby')` además de lo que hace hoy.
-- `#leaderboardModal`: abrir y cerrar con `Overlays.open` y `Overlays.close`.
+- `leaderboard`: `Ranking.render(data)`. Al cerrar sesión y en `sessionReplaced`, `Ranking.render(null)`, para que el panel no conserve la fila del perfil anterior.
 
 `colorsById` y `colorsByName` son mapas a color del servidor; Overlays los traduce con `Arena.bioColor`.
 
 **Lo que se elimina**: `#infoCanvas` y todo su código (`drawInfoCanvas`, `infoCtx`), `CanvasNotification` y `addCanvasNotification` (reemplazados por `Toasts.show` con la copia de 8.5), `drawGrid`, `drawPlayers`, `drawRetro*`, `drawHexagon`, `drawLayeredConsumable`, `drawCountdown` y `gameLoop` (reemplazados por Arena), `handleResize` y las asignaciones `canvas.width = 600` (el tamaño lo dan el CSS y Arena), y la llamada a `updatePlayerList` dentro del bucle de render.
 
-**Lo que se reescribe sin `innerHTML` con datos**: `updateRoomsList`, `updateRoomInfo`, `updateProfileDisplay`, `updateSpectatorIndicator` (pasa a cambiar `data-variant` de `.controls-hint`), `showFinalScreen` (lo hace Overlays), `showLeaderboard`. Los textos con emojis del JS actual se reemplazan por los de la sección 8 (botón de invitar, estados de jugador, botón de configuración, pistas de controles, lista de salas).
+**Lo que se reescribe sin `innerHTML` con datos**: `updateRoomsList`, `updateRoomInfo`, `updateProfileDisplay`, `updateSpectatorIndicator` (pasa a cambiar `data-variant` de `.controls-hint`), `showFinalScreen` (lo hace Overlays). Los textos con emojis del JS actual se reemplazan por los de la sección 8 (botón de invitar, estados de jugador, botón de configuración, pistas de controles, lista de salas).
 
-**Teclado**: Enter en `#username` envía; Escape cierra el modal y el popover de perfil (los cierra ESCENAS si están abiertos).
+**Teclado**: Enter en `#username` envía; Escape cierra el popover de perfil (lo cierra ESCENAS si está abierto).
 
 ## 11. Fuera de alcance
 

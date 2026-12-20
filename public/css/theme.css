@@ -2,7 +2,7 @@
    Snake Multiplayer · Criaturas del vacío
    theme.css. Referencia: docs/VISUAL_SPEC.md
    Orden: tokens, base, chrome, escenas, componentes, arena, HUD, overlays,
-   final, modal, toasts, pie, responsive, preferencias del usuario, ajustes.
+   final, ranking, toasts, pie, responsive, preferencias del usuario, ajustes.
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -54,7 +54,7 @@
   --bio-dur-mood:1200ms; --bio-dur-breath:3600ms; --bio-dur-breath-slow:6400ms; --bio-stagger:60ms;
   /* capas */
   --bio-z-backdrop:0; --bio-z-scene:10; --bio-z-hud:20; --bio-z-footer:25; --bio-z-chrome:30;
-  --bio-z-overlay:40; --bio-z-final:60; --bio-z-modal:70; --bio-z-toast:80;
+  --bio-z-overlay:40; --bio-z-final:60; --bio-z-toast:80;
   /* arena: --arena-size es el ANCHO; el alto sale de la proporción del mundo (768 × 432, 16:9) */
   --arena-aspect: 1.7778;
 
@@ -168,7 +168,7 @@ strong, b { font-weight: 600; }
 
 /* Cortes de línea: títulos parejos y párrafos sin una palabra sola en la última línea.
    Solo en estos elementos (no en *: tiene costo) y sin balance en cajas visibles. */
-.panel-title, .scene-title, .modal-title, .rotate-hint-title { text-wrap: balance; }
+.panel-title, .scene-title, .rotate-hint-title { text-wrap: balance; }
 .field-help, .controls-hint > p, .final-message, .final-hint, .rotate-hint-text { text-wrap: pretty; }
 
 ::selection { background: rgba(94, 216, 196, 0.28); color: var(--bio-pearl); }
@@ -199,7 +199,7 @@ strong, b { font-weight: 600; }
 
 /* Tipografía display (Fraunces itálica, nunca por debajo de 32 px salvo el logo de la barra en ≤480px) */
 .display,
-.intro-title, .wordmark, .login-wordmark, .scene-title, .modal-title,
+.intro-title, .wordmark, .login-wordmark, .scene-title,
 .final-title, .countdown-number, .round-go {
   font-family: var(--bio-font-display);
   font-style: italic;
@@ -1190,7 +1190,6 @@ kbd {
   padding: 32px;
 }
 .login-card .field-help { margin-bottom: 16px; }
-.login-ranking { align-self: center; }
 
 /* --------------------------------------------------------------------------
    8. Lobby
@@ -1201,7 +1200,9 @@ kbd {
   align-items: center;
   padding-top: calc(var(--bio-topbar-h) + 24px);
 }
-.lobby-wrap { width: 100%; display: flex; justify-content: center; }
+/* Salas y, después en el DOM, el ranking (sección 13). Hasta 1023 px van en columna y en ese orden;
+   desde 1024 px la grilla pone el ranking a la izquierda (sección 16). */
+.lobby-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .lobby-card {
   width: 100%;
   max-width: 640px;
@@ -2178,102 +2179,132 @@ kbd {
 .final-score-item.is-champion .final-name { font-weight: 600; font-size: var(--bio-fs-18); }
 
 /* --------------------------------------------------------------------------
-   13. Modal de ranking
+   13. Ranking (panel de Salas)
+   La carta estelar: cada jugador con puesto es una estrella, más grande y más azul cuanto más
+   arriba (la temperatura de las estrellas reales, del blanco azulado al naranja). El marcado lo
+   arma js/ui/ranking.js; el orden y los puestos vienen del servidor. Sin animación en reposo.
    -------------------------------------------------------------------------- */
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--bio-z-modal);
-  display: grid;
-  place-items: center;
-  padding: var(--bio-gutter);
-  background: rgba(3, 3, 7, 0.72);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.modal-content {
+.ranking-panel {
   width: 100%;
-  max-width: 560px;
-  max-height: 80vh;
-  max-height: 80svh;
+  max-width: 640px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 24px 24px 20px;
-  background:
-    radial-gradient(120% 50% at 0% 0%, rgba(94, 216, 196, 0.06), transparent 60%),
-    rgba(19, 19, 29, 0.97);
+  padding: 20px 16px 16px;
 }
-.modal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-.modal-title { font-size: var(--bio-fs-36); line-height: 40px; color: var(--bio-ink); text-shadow: 0 0 20px rgba(246, 243, 238, 0.10); }
-.modal-close { margin-inline-end: -8px; }
-.modal-body { min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
+.ranking-head { flex: none; padding: 0 6px 8px; }
+.ranking-sub { margin: 2px 0 0; font-size: var(--bio-fs-12); line-height: 16px; color: var(--bio-ink-3); }
+/* Si el panel tiene alto máximo (sección 16), lo que cede es la lista: el título, la fila propia
+   fijada y la nota quedan siempre a la vista */
+.ranking-body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ranking-scroll { flex: 0 1 auto; min-height: 0; }
+.ranking-gap, .ranking-mine, .ranking-note { flex: none; }
+.ranking-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 
-.leaderboard-head,
-.leaderboard-item {
+/* Fila: puesto, estrella, nombre con sus ganadas debajo y efectividad */
+.ranking-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 72px 68px 88px;
+  grid-template-columns: 16px 26px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 10px;
-}
-.leaderboard-head {
-  padding: 0 12px 8px;
+  column-gap: 6px;
+  min-height: 40px;
+  padding: 0 8px 0 6px;
   border-bottom: 1px solid rgba(173, 170, 187, 0.08);
+}
+.ranking-list .ranking-row:last-child { border-bottom: 0; }
+.ranking-rank {
+  font-variation-settings: var(--bio-mono);
+  font-feature-settings: "tnum" 1;
   font-size: var(--bio-fs-12);
   line-height: 16px;
   font-weight: 600;
   color: var(--bio-ink-3);
+  text-align: center;
 }
-.leaderboard-head .wins, .leaderboard-head .games, .leaderboard-head .winrate { text-align: end; }
-.leaderboard-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 0;
-  overflow-y: auto;
-  margin: 0 -6px;
-  padding: 8px 6px 4px;
-  overscroll-behavior: contain;
+.ranking-who { min-width: 0; display: flex; flex-direction: column; }
+/* El nombre se corta con puntos suspensivos; "Tú" es su hermana y no se encoge */
+.ranking-line { min-width: 0; display: flex; align-items: baseline; }
+.ranking-name {
+  min-width: 0;
+  font-size: var(--bio-fs-16);
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--bio-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.leaderboard-item {
-  --rank-c: var(--bio-ink-3);
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: var(--bio-radius-md);
-  background: var(--bio-abyss-800);
-  border: 1px solid rgba(173, 170, 187, 0.04);
-  transition: background-color var(--bio-dur-hover) var(--bio-ease-standard);
-}
-.leaderboard-item:not(.loading):hover { background: var(--bio-abyss-600); }
-.leaderboard-item .rank { font-weight: 700; color: var(--rank-c); font-variation-settings: var(--bio-mono); text-align: center; }
-.leaderboard-item .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bio-ink); }
-.leaderboard-item .wins, .leaderboard-item .games, .leaderboard-item .winrate {
-  text-align: end;
+.ranking-row:is([data-star="1"], [data-star="2"], [data-star="3"]) .ranking-name { font-weight: 600; }
+.ranking-me { flex: none; margin-inline-start: 6px; font-size: var(--bio-fs-12); line-height: 16px; font-weight: 700; color: var(--bio-lime); }
+.ranking-record { font-size: var(--bio-fs-12); line-height: 16px; color: var(--bio-ink-3); white-space: nowrap; }
+/* "N de M ganadas" con cifras de tres dígitos no entra en el panel angosto: se corta, no pisa la efectividad */
+.ranking-row:not(.is-pending) .ranking-record { overflow: hidden; text-overflow: ellipsis; }
+.ranking-pct {
   font-variation-settings: var(--bio-mono);
   font-feature-settings: "tnum" 1;
+  font-size: var(--bio-fs-18);
+  font-weight: 700;
+  color: var(--bio-ink);
+  text-align: end;
   white-space: nowrap;
 }
-.leaderboard-item .wins { font-weight: 700; color: var(--bio-ink); }
-.leaderboard-item .games { color: var(--bio-ink-2); }
-.leaderboard-item .winrate { color: var(--bio-turquoise-soft); font-weight: 600; }
-.leaderboard-item:not(.loading):nth-child(1) { --rank-c: #F7D879; box-shadow: inset 3px 0 0 #F7D879; background: linear-gradient(90deg, rgba(247, 216, 121, 0.07), transparent 55%), var(--bio-abyss-800); }
-.leaderboard-item:not(.loading):nth-child(2) { --rank-c: #CFCCDA; box-shadow: inset 3px 0 0 #CFCCDA; background: linear-gradient(90deg, rgba(207, 204, 218, 0.06), transparent 55%), var(--bio-abyss-800); }
-.leaderboard-item:not(.loading):nth-child(3) { --rank-c: #FFB38A; box-shadow: inset 3px 0 0 #FFB38A; background: linear-gradient(90deg, rgba(255, 179, 138, 0.06), transparent 55%), var(--bio-abyss-800); }
-.leaderboard-item:not(.loading):nth-child(-n+3) .name { font-weight: 600; }
-.leaderboard-item.loading,
-.leaderboard-item.is-empty {
-  display: block;
-  padding: 28px 12px;
-  text-align: center;
-  color: var(--bio-ink-2);
-  background: none;
-  border: 0;
+
+/* La estrella: lado, color y halo por puesto. Del 10 en adelante, la más chica */
+.ranking-star { display: grid; place-items: center; width: 26px; height: 26px; }
+.ranking-star .icon { display: block; width: var(--star, 8px); height: var(--star, 8px); color: var(--star-c, #D47E66); }
+.ranking-row[data-star="1"]  { --star: 19px;   --star-c: #BFD3FF; --halo: 6px; }
+.ranking-row[data-star="2"]  { --star: 17.7px; --star-c: #DCE6FF; --halo: 4.8px; }
+.ranking-row[data-star="3"]  { --star: 16.4px; --star-c: #F6F3EE; --halo: 3.6px; }
+.ranking-row[data-star="4"]  { --star: 15.1px; --star-c: #FBF1CF; --halo: 2.4px; }
+.ranking-row[data-star="5"]  { --star: 13.8px; --star-c: #F6DC94; --halo: 1.2px; }
+.ranking-row[data-star="6"]  { --star: 12.5px; --star-c: #F3C77E; }
+.ranking-row[data-star="7"]  { --star: 11.2px; --star-c: #F5B58A; }
+.ranking-row[data-star="8"]  { --star: 9.9px;  --star-c: #F0A07A; }
+.ranking-row[data-star="9"]  { --star: 8.6px;  --star-c: #E48D6E; }
+.ranking-row[data-star="10"] { --star: 8px;    --star-c: #D47E66; }
+/* El halo reemplaza a oro, plata y bronce: baja de 6 px en el puesto 1 a nada en el 6 */
+.ranking-row:is([data-star="1"], [data-star="2"], [data-star="3"], [data-star="4"], [data-star="5"]) .ranking-star .icon {
+  filter: drop-shadow(0 0 var(--halo) currentColor) drop-shadow(0 0 calc(var(--halo) / 3) currentColor);
 }
-.leaderboard-note {
-  margin-top: 14px;
+
+/* Fila propia: como la de la lista de la sala (.player-item.current-player) y el "Tú" del marcador */
+.ranking-row.is-me {
+  border-radius: 12px;
+  border-bottom-color: transparent;
+  box-shadow: inset 3px 0 0 var(--bio-lime);
+  background: linear-gradient(90deg, rgba(234, 194, 85, 0.08), transparent 70%);
+}
+.ranking-row.is-me .ranking-name { color: var(--bio-lime-soft); }
+
+/* Por clasificar: sin puesto, una mota en lugar de la estrella y un punto por partida del piso */
+.ranking-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 6px 6px;
   font-size: var(--bio-fs-12);
   line-height: 16px;
   color: var(--bio-ink-3);
 }
+.ranking-divider::after { content: ""; flex: 1; height: 1px; background: rgba(173, 170, 187, 0.12); }
+.ranking-row.is-pending { grid-template-columns: 16px 26px minmax(0, 1fr) auto auto; column-gap: 8px; min-height: 34px; }
+.ranking-row.is-pending .ranking-name { color: var(--bio-ink-2); }
+.ranking-row.is-pending .ranking-record { min-width: 44px; text-align: end; }
+.ranking-dust { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--bio-ink-3); opacity: 0.7; }
+.ranking-pips { display: inline-flex; gap: 3px; }
+.ranking-pips i { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--bio-abyss-500); }
+.ranking-pips i.is-on { background: var(--bio-turquoise); box-shadow: 0 0 6px var(--bio-glow-turquoise); }
+/* La propia sin clasificar: lo que le falta bajo el nombre y los puntos a la derecha */
+.ranking-row.is-pending.is-me { grid-template-columns: 16px 26px minmax(0, 1fr) auto; min-height: 42px; }
+.ranking-row.is-pending.is-me .ranking-name { color: var(--bio-lime-soft); }
+.ranking-row.is-pending.is-me .ranking-record { min-width: 0; text-align: start; }
+
+/* Fila propia fuera de la lista: fijada al final, tras tres puntos */
+.ranking-gap { display: flex; justify-content: center; gap: 5px; margin: 6px 0 5px; }
+.ranking-gap i { display: block; width: 3px; height: 3px; border-radius: 50%; background: var(--bio-ink-3); opacity: 0.7; }
+
+.ranking-status { margin: 8px 6px 4px; font-size: var(--bio-fs-14); line-height: 20px; color: var(--bio-ink-2); text-wrap: pretty; }
+.ranking-note { margin: 12px 6px 0; font-size: var(--bio-fs-12); line-height: 16px; color: var(--bio-ink-3); }
 
 /* --------------------------------------------------------------------------
    14. Toasts (spec 4.19)
@@ -2403,6 +2434,26 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
    16. Responsive
    -------------------------------------------------------------------------- */
 
+/* Desde 1024 px: Salas en columnas, con el ranking a la izquierda aunque en el DOM vaya después.
+   El panel no pasa del alto de la ventana (el criterio del dock): cede la lista, con scroll propio. */
+@media (width >= 1024px) {
+  .lobby-wrap {
+    display: grid;
+    grid-template-columns: var(--bio-side-w) minmax(0, 1fr);
+    gap: var(--bio-col-gap);
+    align-items: start;
+  }
+  .ranking-panel {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: none;
+    max-height: calc(100vh - var(--bio-arena-top) - var(--bio-footer-h) - 24px);
+    max-height: calc(100svh - var(--bio-arena-top) - var(--bio-footer-h) - 24px);
+  }
+  .ranking-scroll { overflow-y: auto; overscroll-behavior: contain; }
+  .lobby-card { grid-column: 2; grid-row: 1; justify-self: center; }
+}
+
 /* Desde 1280 px: dock fijo a la derecha, alineado con la columna derecha de la grilla */
 @media (width >= 1280px) {
   #dock {
@@ -2422,8 +2473,11 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   #dock::backdrop { display: none; }
   .online-players-panel { max-height: calc(100vh - var(--bio-arena-top) - var(--bio-footer-h) - 24px); }
   #dockToggle { display: none; }
-  /* el lobby se centra en el espacio libre a la izquierda del dock */
+  /* Salas queda entre el ranking y el dock. A la izquierda toma el mismo margen que la sala calcula
+     para su grilla, así el ranking ocupa la caja de #gameInterface y no cambia de lugar al entrar
+     a una sala (la fórmula de --dock-right se repite: está declarada en #dock y acá no se lee). */
   #scene-lobby {
+    padding-left: max(var(--bio-gutter), (100% - var(--arena-size) - 2 * var(--bio-col-gap) - var(--bio-side-w) - var(--bio-dock-w)) / 2);
     padding-right: calc(max(var(--bio-gutter), (100% - var(--arena-size) - 2 * var(--bio-col-gap) - var(--bio-side-w) - var(--bio-dock-w)) / 2) + var(--bio-dock-w) + var(--bio-col-gap));
   }
   .arena-layout {
@@ -2493,6 +2547,9 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   }
   #scene-arena[data-mode="game"] .arena-layout { grid-template-areas: "board bar" "board stage"; }
   .profile-chip-meta:not(:empty) { display: block; }
+  /* Con el ranking de 260 px (--bio-side-w en este rango), "Te faltan N partidas" necesita el ancho
+     entero de la fila propia: los puntos suben al renglón del nombre para no quedar pegados al texto */
+  .ranking-row.is-pending.is-me .ranking-pips { align-self: start; margin-top: 10px; }
 }
 
 /* Hasta 1023 px: una columna; HUD compacto */
@@ -2649,11 +2706,6 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   .final-scores { padding: 18px 14px; }
   .final-score-item { gap: 10px; padding: 6px 12px 6px 8px; }
   .final-message { font-size: var(--bio-fs-16); line-height: 24px; }
-
-  .modal-content { padding: 20px 16px 16px; max-height: 88svh; }
-  .leaderboard-head, .leaderboard-item { grid-template-columns: 26px minmax(0, 1fr) 58px 54px 66px; column-gap: 6px; }
-  .leaderboard-head { padding: 0 10px 8px; }
-  .leaderboard-item { padding: 0 10px; font-size: var(--bio-fs-14); }
 }
 
 @media (width <= 480px) {
@@ -2665,9 +2717,9 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   .footer-content { flex-direction: column; gap: 4px; }
 }
 
-/* backdrop-filter solo en modal y final, desde 769 px y con puntero fino (spec 7.1) */
+/* backdrop-filter solo en la pantalla final, desde 769 px y con puntero fino (spec 7.1) */
 @media (width > 768px) and (pointer: fine) {
-  .modal, .final-screen { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .final-screen { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 }
 /* sin desenfoque (móvil o táctil) el velo del final sube para que la clasificación se lea limpia */
 @media (width <= 768px), (pointer: coarse) {
@@ -2766,6 +2818,12 @@ body[data-scrolled] #topbar {
   #scene-login { padding-bottom: 32px; }
   #scene-lobby { padding-bottom: 48px; }
   #scene-arena[data-mode="room"] { padding-bottom: 32px; }
+}
+/* Desde 1024 px, donde el ranking tiene su columna, Salas deja sobre el pie los 24 px que ya deja el
+   dock y que descuenta el alto máximo del panel: a 768 px de alto el ranking tiene 612 px y su estado
+   más alto (602) entra sin scroll, ni de la página ni del panel. */
+@media (width >= 1024px) {
+  #scene-lobby { padding-bottom: 24px; }
 }
 
 /* "Iniciar partida" siempre a la vista: con muchos jugadores la lista lo empujaba debajo del pliegue

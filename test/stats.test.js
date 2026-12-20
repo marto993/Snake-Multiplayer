@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { openStats } = require('../lib/stats');
+const { openStats, RANKING_MIN_GAMES } = require('../lib/stats');
 
 // Las fechas dependen del reloj: se comparan aparte
 function counters(row) {
@@ -30,7 +30,8 @@ test('el mismo nombre con otras mayúsculas vuelve al mismo perfil', (t) => {
   const again = stats.getOrCreatePlayer('aNA');
   assert.equal(again.playerId, first.playerId);
   assert.equal(again.stats.name, 'Ana');
-  assert.equal(stats.getLeaderboard().length, 1);
+  stats.recordMatch([{ playerId: first.playerId, finalScore: 1, won: true }]);
+  assert.deepEqual(stats.getLeaderboard().rows.map(row => row.name), ['Ana']);
 });
 
 test('un playerId conocido gana sobre el nombre; uno desconocido busca por nombre', (t) => {
@@ -96,15 +97,72 @@ test('recordMatch devuelve los ids que no encontró y anota a los demás', (t) =
   assert.equal(stats.getPlayerStats(ana).wins, 1);
 });
 
-test('el ranking ordena por victorias y después por mejor puntaje, con límite', (t) => {
+// Deja al perfil con wins victorias en games partidas
+function play(stats, playerId, wins, games, score = 1) {
+  for (let i = 0; i < games; i++) stats.recordMatch([{ playerId, finalScore: score, won: i < wins }]);
+}
+function ranking(t) {
   const stats = openStats(':memory:');
   t.after(() => stats.close());
-  const id = name => stats.getOrCreatePlayer(name).playerId;
-  const [ana, beto, caro, dani] = ['Ana', 'Beto', 'Caro', 'Dani'].map(id);
-  stats.recordMatch([{ playerId: ana, finalScore: 5, won: true }, { playerId: beto, finalScore: 20, won: false }]);
-  stats.recordMatch([{ playerId: caro, finalScore: 8, won: true }, { playerId: dani, finalScore: 2, won: false }]);
-  assert.deepEqual(stats.getLeaderboard().map(row => row.name), ['Caro', 'Ana', 'Beto', 'Dani']);
-  assert.deepEqual(stats.getLeaderboard(2).map(row => row.name), ['Caro', 'Ana']);
+  return { stats, id: name => stats.getOrCreatePlayer(name).playerId };
+}
+
+test('ranking: clasifica quien jugó 5 o más, por efectividad; el resto va después, sin puesto', (t) => {
+  const { stats, id } = ranking(t);
+  play(stats, id('Ana'), 3, 5);    // 60 %
+  play(stats, id('Beto'), 9, 10);  // 90 %
+  play(stats, id('Caro'), 4, 4);   // 100 %, pero no llega al piso
+  const { rows, mine, minGames } = stats.getLeaderboard();
+  assert.equal(minGames, 5);
+  assert.equal(RANKING_MIN_GAMES, 5);
+  assert.equal(mine, null);
+  assert.deepEqual(rows, [
+    { rank: 1, name: 'Beto', wins: 9, games: 10, me: false },
+    { rank: 2, name: 'Ana', wins: 3, games: 5, me: false },
+    { rank: null, name: 'Caro', wins: 4, games: 4, me: false },
+  ]);
+});
+
+test('ranking: a igual efectividad, más victorias; después mejor puntaje; después nombre', (t) => {
+  const { stats, id } = ranking(t);
+  play(stats, id('Gabi'), 3, 6, 4);
+  play(stats, id('Fer'), 3, 6, 4);
+  play(stats, id('Eli'), 3, 6, 9);
+  play(stats, id('Dani'), 5, 10, 3);
+  const { rows } = stats.getLeaderboard();
+  assert.deepEqual(rows.map(row => [row.rank, row.name]), [[1, 'Dani'], [2, 'Eli'], [3, 'Fer'], [4, 'Gabi']]);
+});
+
+test('ranking: por clasificar, primero quien jugó más, después más victorias, después nombre; sin partidas no figura', (t) => {
+  const { stats, id } = ranking(t);
+  play(stats, id('Kira'), 1, 2);
+  play(stats, id('Juan'), 1, 2);
+  play(stats, id('Ines'), 2, 2);
+  play(stats, id('Hugo'), 0, 4);
+  id('Leo');
+  const { rows } = stats.getLeaderboard();
+  assert.deepEqual(rows.map(row => [row.rank, row.name]), [[null, 'Hugo'], [null, 'Ines'], [null, 'Juan'], [null, 'Kira']]);
+});
+
+test('ranking: límite, fila propia en la lista y puesto de quien queda fuera', (t) => {
+  const { stats, id } = ranking(t);
+  const ids = Array.from({ length: 12 }, (_, i) => id('P' + String(i + 1).padStart(2, '0')));
+  ids.forEach((playerId, i) => play(stats, playerId, 12 - i, 12));
+  const top = stats.getLeaderboard({ playerId: ids[2] });
+  assert.equal(top.rows.length, 10);
+  assert.deepEqual(top.rows[2], { rank: 3, name: 'P03', wins: 10, games: 12, me: true });
+  assert.equal(top.rows.filter(row => row.me).length, 1);
+  assert.equal(top.mine, null);
+  assert.equal(top.rows.some(row => 'id' in row), false);
+  const out = stats.getLeaderboard({ playerId: ids[11] });
+  assert.deepEqual(out.mine, { rank: 12, name: 'P12', wins: 1, games: 12 });
+  assert.equal(out.rows.some(row => row.me), false);
+  assert.equal(stats.getLeaderboard({ limit: 3 }).rows.length, 3);
+  const nueva = id('Nueva');
+  assert.deepEqual(stats.getLeaderboard({ playerId: nueva }).mine, { rank: null, name: 'Nueva', wins: 0, games: 0 });
+  play(stats, nueva, 1, 2);
+  assert.deepEqual(stats.getLeaderboard({ playerId: nueva }).mine, { rank: null, name: 'Nueva', wins: 1, games: 2 });
+  assert.equal(stats.getLeaderboard({ playerId: 'nadie_123' }).mine, null);
 });
 
 test('los datos siguen en el archivo al cerrarlo y volver a abrirlo', (t) => {

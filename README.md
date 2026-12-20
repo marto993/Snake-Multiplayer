@@ -34,7 +34,7 @@ La tecla M cambia el sonido: efectos y música, solo efectos o apagado.
 
 Cada sala tiene un código de 6 caracteres para compartir, y desde la sala se puede invitar a quien esté en línea. El anfitrión elige el nivel y suma o quita bots; si se va, la sala pasa a otro jugador. Entrar a una sala con la partida empezada es entrar a mirar.
 
-El perfil guarda partidas jugadas, victorias, mejor puntaje y rachas, y hay un ranking global ordenado por victorias. Las partidas con bots no cuentan para el ranking. El perfil queda guardado en el navegador y se retoma al volver.
+El perfil guarda partidas jugadas, victorias, mejor puntaje y rachas. El ranking global se ve en la pantalla de Salas, sin abrir nada: ordena por efectividad (victorias sobre partidas jugadas) a quienes jugaron 5 partidas o más, y se actualiza solo cuando termina una partida. Las partidas con bots no cuentan para el ranking. El perfil queda guardado en el navegador y se retoma al volver.
 
 ## Imagen y sonido
 
