@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const PadInput = window.PadInput || null; // sin PadInput, no hay mando
   const SoundMix = window.SoundMix || null; // sin SoundMix, la partida no suena
   const SoundPanel = window.SoundPanel || { open: noop, close: noop, isOpen: function () { return false; } };
+  const Ranking = window.Ranking || { render: noop };
   const Sound = window.Sound || {
     supported: false, cue: noop, play: noop, setScene: noop, setEnergy: noop, tick: noop, onChange: noop,
     settings: function () { return { sfx: 0, music: 0, muted: true }; },
@@ -121,8 +122,6 @@ document.addEventListener('DOMContentLoaded', function () {
   const profileInfo = $('profileInfo');
   const spectatorBanner = $('spectatorBanner');
   const controlsHint = document.querySelector('.controls-hint');
-  const leaderboardModal = $('leaderboardModal');
-  const leaderboardList = $('leaderboardList');
   const backToMenuButton = $('backToMenuButton');
   const backToRoomButton = $('backToRoomButton');
   const playAgainButton = $('playAgainButton');
@@ -1342,7 +1341,7 @@ document.addEventListener('DOMContentLoaded', function () {
     updateLogoutButtonVisibility();
     ui(function () {
       Overlays.hideAll();
-      Overlays.close(leaderboardModal);
+      Ranking.render(null);
       Scenes.go('login');
     });
     toast('Abriste tu sesión en otra pestaña o dispositivo. Entra de nuevo para seguir aquí.', 'info', 6000);
@@ -1819,8 +1818,10 @@ document.addEventListener('DOMContentLoaded', function () {
     ui(function () { Scenes.go('login'); });
   });
 
-  socket.on('leaderboard', function (leaderboard) {
-    showLeaderboard(leaderboard);
+  // El ranking llega solo, ya ordenado y armado para este perfil: al cargar el perfil y cada vez que
+  // una partida que cuenta lo cambia. Se pinta aunque Salas no esté a la vista: al volver ya está al día.
+  socket.on('leaderboard', function (data) {
+    ui(function () { Ranking.render(data); });
   });
 
   socket.on('backToMenuSuccess', function () {
@@ -2292,59 +2293,6 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // ===========================================================================
-  // Ranking global
-  // ===========================================================================
-  function requestLeaderboard() {
-    if (leaderboardList) {
-      leaderboardList.replaceChildren(el('li', 'leaderboard-item loading', 'Cargando ranking…'));
-    }
-    ui(function () { Overlays.open(leaderboardModal); });
-    socket.emit('getLeaderboard');
-  }
-
-  function showLeaderboard(leaderboard) {
-    if (!leaderboardList) return;
-    // Primero quienes tienen 3 partidas o más, por porcentaje de victorias (orden original)
-    const list = (Array.isArray(leaderboard) ? leaderboard : []).toSorted(function (a, b) {
-      const aHasMinGames = a.games_played >= 3;
-      const bHasMinGames = b.games_played >= 3;
-
-      if (aHasMinGames && bHasMinGames) {
-        const aWinRate = a.games_played > 0 ? (a.wins / a.games_played) : 0;
-        const bWinRate = b.games_played > 0 ? (b.wins / b.games_played) : 0;
-        if (aWinRate !== bWinRate) return bWinRate - aWinRate;
-        return b.wins - a.wins;
-      }
-      if (!aHasMinGames && !bHasMinGames) {
-        if (a.wins !== b.wins) return b.wins - a.wins;
-        return b.games_played - a.games_played;
-      }
-      if (aHasMinGames && !bHasMinGames) return -1;
-      if (!aHasMinGames && bHasMinGames) return 1;
-      return 0;
-    });
-
-    const frag = document.createDocumentFragment();
-    if (list.length === 0) {
-      frag.appendChild(el('li', 'leaderboard-item is-empty', 'Todavía no hay partidas registradas.'));
-    }
-    list.forEach(function (player, index) {
-      const item = el('li', 'leaderboard-item');
-      const games = player.games_played | 0;
-      const wins = player.wins | 0;
-      item.appendChild(el('span', 'rank', index + 1));
-      const name = el('span', 'name', player.name);
-      name.title = player.name;
-      item.appendChild(name);
-      item.appendChild(el('span', 'wins', wins));
-      item.appendChild(el('span', 'games', games));
-      item.appendChild(el('span', 'winrate', (games > 0 ? Math.round((wins / games) * 100) : 0) + ' %'));
-      frag.appendChild(item);
-    });
-    leaderboardList.replaceChildren(frag);
-  }
-
-  // ===========================================================================
   // Sesión
   // ===========================================================================
   function resetPlayerProfile() {
@@ -2364,7 +2312,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (dockCount) dockCount.textContent = '';
     ui(function () {
       Overlays.hideAll();
-      Overlays.close(leaderboardModal);
+      Ranking.render(null);
       Scenes.go('login');
     });
     toast('Sesión cerrada', 'info');
@@ -2507,20 +2455,6 @@ document.addEventListener('DOMContentLoaded', function () {
     setTimeout(function () {
       if (startRequested && !countdownActive && !roundLive) { startRequested = false; syncRoomControls(); }
     }, 3000);
-  });
-
-  $('leaderboardButton').addEventListener('click', function () {
-    requestLeaderboard();
-  });
-
-  $('loginLeaderboardButton').addEventListener('click', function () {
-    requestLeaderboard();
-  });
-
-  // Overlays ya cierra el modal con #closeLeaderboardModal, Escape y clic en el fondo; esto es idempotente
-  $('closeLeaderboardModal').addEventListener('click', function () {
-    ui(function () { Overlays.close(leaderboardModal); });
-    if (!window.Overlays) hideElement(leaderboardModal);
   });
 
   // Música de fondo: cada pantalla tiene la suya (js/audio/score.js). Manda la partida: su ritmo

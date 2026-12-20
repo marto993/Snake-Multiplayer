@@ -81,6 +81,8 @@
             <path d="M5.4 12.8c1.6.9 4.2.9 6.4-.3"/>
             <circle cx="15.6" cy="4.8" r="1.5"/>
         </symbol>
+        <!-- ranking: destello de cuatro puntas, relleno (tamaño y color por puesto, en theme.css) -->
+        <symbol id="i-star4" viewBox="0 0 20 20"><path fill="currentColor" d="M10 0C10.5 6.2 13.8 9.5 20 10C13.8 10.5 10.5 13.8 10 20C9.5 13.8 6.2 10.5 0 10C6.2 9.5 9.5 6.2 10 0Z"/></symbol>
     </svg>
 
     <canvas id="backdrop" aria-hidden="true"></canvas>
@@ -104,7 +106,6 @@
                     </div>
                 </div>
                 <div class="profile-actions">
-                    <button type="button" id="leaderboardButton" class="btn btn-secondary">Ranking global</button>
                     <button type="button" id="resetProfileButton" class="btn btn-quiet btn-danger-hover" data-reveal>Cerrar sesión</button>
                 </div>
             </div>
@@ -146,7 +147,6 @@
                         <p id="usernameHelp" class="field-help">Entre 2 y 20 caracteres. Con el mismo nombre recuperas tu perfil.</p>
                         <button type="button" id="joinButton" class="btn btn-primary btn-block btn-lg" data-breathe>Entrar</button>
                     </div>
-                    <button type="button" id="loginLeaderboardButton" class="btn btn-quiet login-ranking" data-stagger>Ver ranking global</button>
                 </div>
             </div>
         </section>
@@ -182,6 +182,18 @@
                         </ul>
                     </div>
                 </div>
+                <!-- Ranking global: después de Salas en el DOM (lectura y teléfono empiezan por crear o elegir
+                     sala); desde 1024 px la grilla lo pone a la izquierda. Las filas las pinta js/ui/ranking.js -->
+                <aside id="rankingPanel" class="ranking-panel membrane" aria-labelledby="rankingTitle" data-stagger>
+                    <header class="ranking-head">
+                        <h2 id="rankingTitle" class="panel-title">Ranking</h2>
+                        <p id="rankingSub" class="ranking-sub">Por efectividad, desde 5 partidas</p>
+                    </header>
+                    <div id="rankingBody" class="ranking-body">
+                        <p class="ranking-status">Cargando ranking…</p>
+                    </div>
+                    <p class="ranking-note">Las partidas con bots no cuentan.</p>
+                </aside>
             </div>
         </section>
 
@@ -370,31 +382,6 @@
         </div>
     </div>
 
-    <!-- Ranking global -->
-    <div id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
-        <div class="modal-content membrane">
-            <header class="modal-header">
-                <h2 id="leaderboardTitle" class="modal-title">Ranking global</h2>
-                <button type="button" class="btn-icon modal-close" id="closeLeaderboardModal" aria-label="Cerrar">
-                    <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
-                </button>
-            </header>
-            <div class="leaderboard-head" aria-hidden="true">
-                <span class="rank"></span>
-                <span class="name">Jugador</span>
-                <span class="wins">Victorias</span>
-                <span class="games">Partidas</span>
-                <span class="winrate">Efectividad</span>
-            </div>
-            <div class="modal-body">
-                <ul id="leaderboardList" class="leaderboard-list">
-                    <li class="leaderboard-item loading">Cargando ranking…</li>
-                </ul>
-            </div>
-            <p class="leaderboard-note">Primero quienes jugaron 3 partidas o más, ordenados por porcentaje de victorias.</p>
-        </div>
-    </div>
-
     <div id="toasts" role="region" aria-label="Notificaciones"></div>
 
     <footer id="gameFooter">
@@ -433,6 +420,7 @@
     <script src="./js/audio/engine.js"></script>
     <script src="./js/audio/sound.js"></script>
     <script src="./js/ui/sound-panel.js"></script>
+    <script src="./js/ui/ranking.js"></script>
     <script src="./SnakeGame.js"></script>
 </body>
 </html>
