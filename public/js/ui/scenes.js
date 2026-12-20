@@ -19,7 +19,6 @@
  *   Overlays.roundStart()       "¡Ya!" al arrancar la partida
  *   Overlays.final(data)        data: { ranking: [{ id, name, color, length, eliminated? }], winners: [id], ending?, reason? }
  *   Overlays.hideAll()
- *   Overlays.open(el), Overlays.close(el)   (extensión) modales .modal
  *
  *   Toasts.show(message, type, durationMs, opts)  → { el, dismiss() }
  *   Toasts.clear()              (extensión)
@@ -557,7 +556,7 @@
             if (fbPop && pv && !pv.contains(e.target)) closeProfile();
           }, true);
         }
-        // una acción del popover (ranking, cerrar sesión) lo cierra
+        // una acción del popover (cerrar sesión) lo cierra
         p.addEventListener('click', function (e) {
           if (e.target && e.target.closest && e.target.closest('button')) setTimeout(closeProfile, 0);
         });
@@ -1051,8 +1050,7 @@
     const COLORS_BY_N = { 3: '#5ED8C4', 2: '#8FB2FF', 1: '#EAC255' };
     const st = {
       cdToken: 0, goToken: 0,
-      finalTimer: 0, finalData: null, finalGlow: null, finalAnims: [], modal: null, modalOpener: null,
-      modalObs: null, modalKey: null, modalClick: null
+      finalTimer: 0, finalData: null, finalGlow: null, finalAnims: []
     };
 
     function ensureCountdownParts(o) {
@@ -1406,104 +1404,6 @@
       if (current !== 'final') hideFinalScreen(true);
     }
 
-    // ---------- Modales (.modal)
-    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    function focusables(root) {
-      return qsa(root, FOCUSABLE).filter(function (n) { return isShown(n); });
-    }
-    function open(node) {
-      if (typeof node === 'string') node = $(node);
-      if (!node) return;
-      if (st.modal === node && !node.__bioClosing) return;
-      if (st.modal && st.modal !== node) close(st.modal, true);
-      node.__bioClosing = false;
-      st.modal = node;
-      st.modalOpener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
-      Chrome.closeProfile(true);
-      cancelMine(node, true);
-      node.classList.remove('hidden');
-      if (!node.getAttribute('role')) node.setAttribute('role', 'dialog');
-      node.setAttribute('aria-modal', 'true');
-      const card = qs(node, '.modal-content') || node;
-      if (reduced) anim(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
-      else {
-        anim(node, [{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: M.out });
-        if (card !== node) {
-          const cb = baseTf(card);
-          anim(card, [
-            { opacity: 0, transform: tf(cb, 'translateY(16px) scale(0.96)') },
-            { opacity: 1, transform: tf(cb, 'none') }
-          ], { duration: 420, easing: M.out });
-        }
-        staggerRows(qsa(card, 'li'), 160);
-      }
-      // filas que llegan después (el ranking carga por socket)
-      if (global.MutationObserver && card) {
-        st.modalObs = new MutationObserver(function (muts) {
-          if (reduced) return;
-          const added = [];
-          muts.forEach(function (m) { for (let i = 0; i < m.addedNodes.length; i++) { const n = m.addedNodes[i]; if (n.nodeType === 1 && n.tagName === 'LI') added.push(n); } });
-          staggerRows(added, 0);
-        });
-        st.modalObs.observe(card, { childList: true, subtree: true });
-      }
-      st.modalKey = function (e) {
-        if (st.modal !== node) return;
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(node); return; }
-        if (e.key === 'Tab') {
-          const f = focusables(node);
-          if (!f.length) { e.preventDefault(); return; }
-          const first = f[0], last = f[f.length - 1];
-          if (e.shiftKey && (doc.activeElement === first || !node.contains(doc.activeElement))) { e.preventDefault(); last.focus(); }
-          else if (!e.shiftKey && (doc.activeElement === last || !node.contains(doc.activeElement))) { e.preventDefault(); first.focus(); }
-        }
-      };
-      st.modalClick = function (e) {
-        if (e.target === node) { close(node); return; }
-        const c = e.target && e.target.closest && e.target.closest('[data-close], .modal-close, #closeLeaderboardModal');
-        if (c && node.contains(c)) close(node);
-      };
-      doc.addEventListener('keydown', st.modalKey, true);
-      node.addEventListener('click', st.modalClick);
-      setTimeout(function () {
-        if (st.modal !== node) return;
-        const target = qs(node, '#closeLeaderboardModal, [data-autofocus]') || focusables(node)[0];
-        if (target) { try { target.focus({ preventScroll: true }); } catch (e) { /* nada */ } }
-      }, 30);
-    }
-    function staggerRows(list, base) {
-      for (let i = 0; i < list.length && i < 40; i++) {
-        anim(list[i], [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
-          { duration: 360, delay: base + Math.min(i, 9) * 40, easing: M.out, fill: 'backwards' });
-      }
-    }
-    function close(node, immediate) {
-      if (typeof node === 'string') node = $(node);
-      if (!node) node = st.modal;
-      if (!node || node.classList.contains('hidden') || node.__bioClosing) return;
-      if (st.modal === node) {
-        doc.removeEventListener('keydown', st.modalKey, true);
-        node.removeEventListener('click', st.modalClick);
-        if (st.modalObs) { st.modalObs.disconnect(); st.modalObs = null; }
-        st.modal = null;
-      }
-      const opener = st.modalOpener; st.modalOpener = null;
-      const finish = function () {
-        node.__bioClosing = false;
-        node.classList.add('hidden');
-        node.removeAttribute('aria-modal');
-        cancelMine(node, true);
-        if (opener && opener.isConnected && isShown(opener)) { try { opener.focus({ preventScroll: true }); } catch (e) { /* nada */ } }
-      };
-      if (immediate || reduced) { finish(); return; }
-      node.__bioClosing = true;
-      cancelMine(node, true);
-      const card = qs(node, '.modal-content');
-      const a = anim(node, [{ opacity: 1 }, { opacity: 0 }], { duration: M.quick, easing: M.in, fill: 'forwards' });
-      if (card) anim(card, [{ opacity: 1 }, { opacity: 0 }], { duration: M.quick, easing: M.in, fill: 'forwards' });
-      done(a).then(function () { if (node.__bioClosing) finish(); });
-    }
-
     function init() {
       ['overlay-countdown', 'overlay-round', 'finalScreen'].forEach(function (id) {
         const n = $(id); if (n) n.classList.add('hidden');
@@ -1512,9 +1412,9 @@
 
     return {
       countdown: countdown, roundStart: roundStart,
-      final: final, hideAll: hideAll, open: open, close: close,
+      final: final, hideAll: hideAll,
       _init: init, _playFinal: playFinal, _stopFinal: stopFinal, _hideFinalScreen: hideFinalScreen,
-      _hideArenaOverlays: hideArenaOverlays, _isModalOpen: function () { return !!st.modal; },
+      _hideArenaOverlays: hideArenaOverlays,
       _hasFinalData: function () { return !!st.finalData; }
     };
   })();
@@ -1643,7 +1543,7 @@
     }
     const sc = sceneEl(name);
     if (!sc) return;
-    const chromeIds = ['dock', 'topbar', 'toasts', 'leaderboardModal'];
+    const chromeIds = ['dock', 'topbar', 'toasts'];
     for (let i = 0; i < chromeIds.length; i++) { const c = $(chromeIds[i]); if (c && ae && c.contains(ae)) return; }
     let t = null;
     if (name === 'login') t = coarse ? null : $('username');
@@ -1899,7 +1799,6 @@
   function runTransition(from, to, opts) {
     previousScene = from;
     Chrome.closeAll(to === 'game' || to === 'final' || to === 'login' || to === 'intro');
-    if (Overlays._isModalOpen() && (to === 'game')) Overlays.close();
     setBodyScene(to);
     current = to;
     if (from !== 'intro' || to !== 'intro') moodFor(to, opts);
@@ -2161,7 +2060,6 @@
   // ---------- teclado global
   function onGlobalKey(e) {
     if (e.key !== 'Escape') return;
-    if (Overlays._isModalOpen()) return; // el modal lo maneja
     if (!Chrome.fallbackOpen()) return;  // los popovers nativos se cierran solos con Escape
     if (Chrome.isProfileOpen()) { Chrome.closeProfile(); const c = qs(doc, '#profileView .profile-chip'); if (c) { try { c.focus({ preventScroll: true }); } catch (x) { /* nada */ } } return; }
     if (Chrome.isDockOpen()) Chrome.closeDock();

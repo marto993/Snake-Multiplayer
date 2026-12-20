@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // ===========================================================================
   const noop = function () {};
   const Scenes = window.Scenes || { go: noop, current: function () { return null; }, onEnter: function () { return noop; }, playIntro: function () { return Promise.resolve({}); } };
-  const Overlays = window.Overlays || { countdown: noop, roundStart: noop, roundEnd: noop, closeRoundEnd: noop, final: noop, hideAll: noop, open: noop, close: noop };
+  const Overlays = window.Overlays || { countdown: noop, roundStart: noop, roundEnd: noop, closeRoundEnd: noop, final: noop, hideAll: noop };
   const Toasts = window.Toasts || { show: noop, clear: noop };
   const HUD = window.HUD || { update: noop, show: noop, hide: noop, reset: noop };
   const Backdrop = window.Backdrop || { setMood: noop, pulse: noop };

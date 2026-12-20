@@ -2,7 +2,7 @@
    Snake Multiplayer · Criaturas del vacío
    theme.css. Referencia: docs/VISUAL_SPEC.md
    Orden: tokens, base, chrome, escenas, componentes, arena, HUD, overlays,
-   final, modal, toasts, pie, responsive, preferencias del usuario, ajustes.
+   final, ranking, toasts, pie, responsive, preferencias del usuario, ajustes.
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -54,7 +54,7 @@
   --bio-dur-mood:1200ms; --bio-dur-breath:3600ms; --bio-dur-breath-slow:6400ms; --bio-stagger:60ms;
   /* capas */
   --bio-z-backdrop:0; --bio-z-scene:10; --bio-z-hud:20; --bio-z-footer:25; --bio-z-chrome:30;
-  --bio-z-overlay:40; --bio-z-final:60; --bio-z-modal:70; --bio-z-toast:80;
+  --bio-z-overlay:40; --bio-z-final:60; --bio-z-toast:80;
   /* arena: --arena-size es el ANCHO; el alto sale de la proporción del mundo (768 × 432, 16:9) */
   --arena-aspect: 1.7778;
 
@@ -168,7 +168,7 @@ strong, b { font-weight: 600; }
 
 /* Cortes de línea: títulos parejos y párrafos sin una palabra sola en la última línea.
    Solo en estos elementos (no en *: tiene costo) y sin balance en cajas visibles. */
-.panel-title, .scene-title, .modal-title, .rotate-hint-title { text-wrap: balance; }
+.panel-title, .scene-title, .rotate-hint-title { text-wrap: balance; }
 .field-help, .controls-hint > p, .final-message, .final-hint, .rotate-hint-text { text-wrap: pretty; }
 
 ::selection { background: rgba(94, 216, 196, 0.28); color: var(--bio-pearl); }
@@ -199,7 +199,7 @@ strong, b { font-weight: 600; }
 
 /* Tipografía display (Fraunces itálica, nunca por debajo de 32 px salvo el logo de la barra en ≤480px) */
 .display,
-.intro-title, .wordmark, .login-wordmark, .scene-title, .modal-title,
+.intro-title, .wordmark, .login-wordmark, .scene-title,
 .final-title, .countdown-number, .round-go {
   font-family: var(--bio-font-display);
   font-style: italic;
@@ -2701,11 +2701,6 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   .final-scores { padding: 18px 14px; }
   .final-score-item { gap: 10px; padding: 6px 12px 6px 8px; }
   .final-message { font-size: var(--bio-fs-16); line-height: 24px; }
-
-  .modal-content { padding: 20px 16px 16px; max-height: 88svh; }
-  .leaderboard-head, .leaderboard-item { grid-template-columns: 26px minmax(0, 1fr) 58px 54px 66px; column-gap: 6px; }
-  .leaderboard-head { padding: 0 10px 8px; }
-  .leaderboard-item { padding: 0 10px; font-size: var(--bio-fs-14); }
 }
 
 @media (width <= 480px) {
@@ -2717,9 +2712,9 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   .footer-content { flex-direction: column; gap: 4px; }
 }
 
-/* backdrop-filter solo en modal y final, desde 769 px y con puntero fino (spec 7.1) */
+/* backdrop-filter solo en la pantalla final, desde 769 px y con puntero fino (spec 7.1) */
 @media (width > 768px) and (pointer: fine) {
-  .modal, .final-screen { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .final-screen { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 }
 /* sin desenfoque (móvil o táctil) el velo del final sube para que la clasificación se lea limpia */
 @media (width <= 768px), (pointer: coarse) {
