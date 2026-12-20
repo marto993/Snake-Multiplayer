@@ -2237,6 +2237,8 @@ kbd {
 .ranking-row:is([data-star="1"], [data-star="2"], [data-star="3"]) .ranking-name { font-weight: 600; }
 .ranking-me { flex: none; margin-inline-start: 6px; font-size: var(--bio-fs-12); line-height: 16px; font-weight: 700; color: var(--bio-lime); }
 .ranking-record { font-size: var(--bio-fs-12); line-height: 16px; color: var(--bio-ink-3); white-space: nowrap; }
+/* "N de M ganadas" con cifras de tres dígitos no entra en el panel angosto: se corta, no pisa la efectividad */
+.ranking-row:not(.is-pending) .ranking-record { overflow: hidden; text-overflow: ellipsis; }
 .ranking-pct {
   font-variation-settings: var(--bio-mono);
   font-feature-settings: "tnum" 1;
@@ -2545,6 +2547,9 @@ body[data-scene="game"] .toast-dot { margin-top: 5px; }
   }
   #scene-arena[data-mode="game"] .arena-layout { grid-template-areas: "board bar" "board stage"; }
   .profile-chip-meta:not(:empty) { display: block; }
+  /* Con el ranking de 260 px (--bio-side-w en este rango), "Te faltan N partidas" necesita el ancho
+     entero de la fila propia: los puntos suben al renglón del nombre para no quedar pegados al texto */
+  .ranking-row.is-pending.is-me .ranking-pips { align-self: start; margin-top: 10px; }
 }
 
 /* Hasta 1023 px: una columna; HUD compacto */

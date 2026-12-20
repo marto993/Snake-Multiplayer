@@ -115,7 +115,8 @@ function broadcastOnlinePlayersList() {
 
 // El ranking, armado para el perfil de cada socket (lib/stats.js: sin ids de otros perfiles). Nadie lo
 // pide: llega solo al cargar el perfil y cuando una partida que cuenta lo cambia. Un socket sin perfil
-// (alguien en el login) no recibe nada. Son consultas sincrónicas: van fuera de gameLogicLoop.
+// (alguien en el login) no recibe nada. Son consultas sincrónicas, una por socket: salen una vez por
+// partida, después de su último frame (si termina por eliminación, al final de ese tick), nunca por tick.
 function sendLeaderboard(socketId) {
   const userData = connectedUsers.get(socketId);
   if (!userData) return;

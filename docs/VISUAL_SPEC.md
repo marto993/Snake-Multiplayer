@@ -814,7 +814,7 @@ Responsables: LAYOUT (marcado fijo y estilos), `public/js/ui/ranking.js` (las fi
 
 El orden, los puestos y la fila propia llegan resueltos del servidor: el evento `leaderboard` trae `{ rows, mine, minGames }`, armado para el perfil de cada socket y sin el `id` de ningún perfil (`lib/stats.js`, `getLeaderboard`). El cliente no ordena ni filtra. Clasifica quien jugó `minGames` partidas (5) o más, por efectividad; a igual efectividad, más victorias, después mejor puntaje y después nombre. Quienes jugaron menos van sin puesto, primero quien jugó más. El mensaje llega después de cada `profileLoaded` y, a todos los sockets con perfil, cuando termina una partida que cuenta (sin bots).
 
-**Fila de un clasificado** (`li.ranking-row`, 40 px, separada de la siguiente por una línea de 1 px `rgba(173,170,187,0.08)`). De izquierda a derecha: el puesto en MONO 600 de 12 px `--bio-ink-3`; la estrella, en una celda de 26 px; el nombre en 16 px (peso 600 en los tres primeros, 500 en el resto) con "N de M ganadas" debajo en 12 px `--bio-ink-3`; y la efectividad en MONO 700 de 18 px. El nombre se corta con puntos suspensivos y lleva el nombre completo en `title`.
+**Fila de un clasificado** (`li.ranking-row`, 40 px, separada de la siguiente por una línea de 1 px `rgba(173,170,187,0.08)`). De izquierda a derecha: el puesto en MONO 600 de 12 px `--bio-ink-3`; la estrella, en una celda de 26 px; el nombre en 16 px (peso 600 en los tres primeros, 500 en el resto) con "N de M ganadas" debajo en 12 px `--bio-ink-3`; y la efectividad en MONO 700 de 18 px. El nombre se corta con puntos suspensivos y lleva el nombre completo en `title`. "N de M ganadas" también se corta si no entra: pasa con el panel de 260 px desde las 100 partidas.
 
 **Estrella.** Un destello de cuatro puntas (`#i-star4`). El lado, el color y el halo salen de `data-star`, que es el puesto hasta 10: del puesto 10 en adelante se usa la más chica. Los colores siguen la temperatura de las estrellas reales, del blanco azulado al naranja, y reemplazan a oro, plata y bronce: no hay colores de podio.
 
@@ -839,7 +839,7 @@ El halo son dos `drop-shadow` del color de la estrella: uno con el radio de la t
 
 - **Clasificados.** Hasta 10 filas con puesto y estrella.
 - **Por clasificar.** Si los clasificados no llenan las 10 filas, debajo del separador "Por clasificar" van quienes jugaron menos que el piso: fila de 34 px, sin puesto, con una mota gris de 4 px en lugar de la estrella, el nombre en `--bio-ink-2`, un punto de 6 px por partida del piso (encendidos en turquesa los de las partidas jugadas, como los pips de la lista de salas) y "N de 5".
-- **Fila propia sin clasificar.** Mide 42 px: resaltada, con "Tú", "Te faltan N partidas" bajo el nombre y los puntos a la derecha.
+- **Fila propia sin clasificar.** Mide 42 px: resaltada, con "Tú", "Te faltan N partidas" bajo el nombre y los puntos a la derecha. Con el panel de 260 px (1024 a 1279 px) los puntos suben al renglón del nombre, porque el texto necesita el ancho entero de la fila.
 - **Fila propia fuera de la lista.** Si el perfil no entró en las 10 filas o todavía no jugó, su fila va al final (`ul.ranking-mine`), después de tres puntos tenues. Con puesto, muestra su puesto real y la estrella más chica.
 - **Sin clasificados.** En lugar de las filas con puesto va el texto de 8.2, en 14 px `--bio-ink-2`. Si hay gente por clasificar, se lista debajo igual.
 - **Cargando.** Hasta el primer mensaje, y al cerrar sesión, "Cargando ranking…".
